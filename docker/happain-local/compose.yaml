@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: ${HAPPAIN_POSTGRES_PASSWORD:?required}
       POSTGRES_DB: postgres
     ports:
-      - '127.0.0.1:${HAPPAIN_POSTGRES_PORT:-5432}:5432'
+      - '${HAPPAIN_LOCAL_BIND_HOST:-127.0.0.1}:${HAPPAIN_POSTGRES_PORT:-5432}:5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -28,7 +28,7 @@ services:
     environment:
       REDISCLI_AUTH: ${HAPPAIN_REDIS_PASSWORD:?required}
     ports:
-      - '127.0.0.1:${HAPPAIN_REDIS_PORT:-6379}:6379'
+      - '${HAPPAIN_LOCAL_BIND_HOST:-127.0.0.1}:${HAPPAIN_REDIS_PORT:-6379}:6379'
     volumes:
       - redis-data:/data
       - type: bind
@@ -50,8 +50,8 @@ services:
       MINIO_ROOT_USER: ${HAPPAIN_MINIO_ADMIN:?required}
       MINIO_ROOT_PASSWORD: ${HAPPAIN_MINIO_PASSWORD:?required}
     ports:
-      - '127.0.0.1:9000:9000'
-      - '127.0.0.1:9001:9001'
+      - '${HAPPAIN_LOCAL_BIND_HOST:-127.0.0.1}:9000:9000'
+      - '${HAPPAIN_LOCAL_BIND_HOST:-127.0.0.1}:9001:9001'
     volumes:
       - type: bind
         source: '${HAPPAIN_MINIO_DATA_DIR:?required}'
@@ -141,7 +141,7 @@ services:
       MAX_FILE_SIZE_MB: '50'
       MAX_SKILL_BUNDLE_SIZE_MB: '256'
     ports:
-      - '127.0.0.1:${HAPPAIN_WEKNORA_PORT:-80}:80'
+      - '${HAPPAIN_LOCAL_BIND_HOST:-127.0.0.1}:${HAPPAIN_WEKNORA_PORT:-80}:80'
     healthcheck:
       test: [CMD, curl, -fsS, 'http://127.0.0.1/']
       interval: 10s

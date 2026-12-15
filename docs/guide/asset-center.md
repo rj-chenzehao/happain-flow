@@ -4,11 +4,11 @@
 
 ## 本机部署
 
-当前知识库入口适用于本机 Gateway 与本机 Nginx。使用 `http://localhost:2026` 访问 Happain。WeKnora Docker 的前端应提供 `http://127.0.0.1:80`，本机 Nginx 将嵌入页绑定在 `localhost:2027`。保持 WeKnora 宿主端口和嵌入端口监听回环地址。
+当前知识库入口适用于本机 Gateway 与本机 Nginx。使用 `http://localhost:2026` 访问 Happain。Gateway 通过 `http://127.0.0.1:80` 连接 WeKnora，Nginx 在 `localhost:2027` 提供内嵌页面。
 
 1. 在项目的 Gateway dotenv 中设置 `HAPPAIN_ASSETS_OWNER_ID`，值为现有 Happain 管理员的用户 ID。资产 API 只接受这个账号的交互登录会话。如需关掉 Happain 自助注册，将 `auth.local.allow_registration` 设为 `false`。
 2. 在仓库根目录创建 `temp/weknora-admission/local.conf`。用密码学随机数生成 32 字节，编码成 64 位小写十六进制，保存为一行 Nginx map 指令 `default "<随机值>";`。该目录处于 Git 忽略范围。文件只需本机 Gateway 与 Nginx 读取，密钥变更后重载 Nginx。
-3. 使用 [本机 Compose](../../docker/happain-local/compose.yaml) 运行 WeKnora v0.9.1、文档解析和共享数据服务。业务数据和向量写入 PostgreSQL。文档和附件写入 MinIO 的私有 `weknora` 桶，数据目录绑定到 `D:/aaa/happain-file`。宿主机从回环地址访问 S3 API 和控制台，端口分别为 9000 和 9001。
+3. 使用 [本机 Compose](../../docker/happain-local/compose.yaml) 运行 WeKnora v0.9.1、文档解析和共享数据服务。业务数据和向量写入 PostgreSQL。文档和附件写入 MinIO 的私有 `weknora` 桶，数据目录绑定到 `D:/aaa/happain-file`。S3 API 和控制台分别使用 9000 和 9001 端口。
 4. 在仓库根目录的 `.env` 顶部填写现有 WeKnora 账号的 `HAPPAIN_WEKNORA_USERNAME`、`HAPPAIN_WEKNORA_EMAIL` 和 `HAPPAIN_WEKNORA_PASSWORD`。Gateway 会重新读取保存后的配置。用指定的 Happain 管理员登录或重新连接知识库后，Gateway 调用 WeKnora 的账号密码登录接口，并在 `temp/weknora-local/config.json` 中加密保存令牌。
 
 Gateway 校验每次嵌入访问的 Happain 会话，WeKnora 令牌留在服务端。令牌过期时会刷新并按需重新登录。嵌入页中的退出操作清除 Happain 浏览器会话。连接失败时，检查本机账号配置和容器状态，再从知识库分页重试。
@@ -18,6 +18,8 @@ Gateway 校验每次嵌入访问的 Happain 会话，WeKnora 令牌留在服务�
 ```powershell
 docker compose --env-file temp/weknora-local/.env -f docker/happain-local/compose.yaml up -d
 ```
+
+在 `temp/weknora-local/.env` 中设置 `HAPPAIN_LOCAL_BIND_HOST=0.0.0.0` 并重新运行上述命令，可以通过宿主机 IP 访问 PostgreSQL、Redis、WeKnora 原生页面和 API，以及 MinIO S3 API 和控制台。默认绑定 `127.0.0.1`。远程客户端使用 Windows 的实际 IP，入站连接需要所在网络和 Windows 防火墙放行。Flow 内嵌页面使用单独的 Nginx 配置。
 
 ## WeKnora MCP
 

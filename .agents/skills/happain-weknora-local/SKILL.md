@@ -10,7 +10,7 @@ description: 部署、迁移或排查 Happain Flow 的本机 WeKnora 集成。�
 ## 配置与服务
 
 - 在仓库根目录的 `.env` 填写已有 WeKnora 账号的 `HAPPAIN_WEKNORA_USERNAME`、`HAPPAIN_WEKNORA_EMAIL` 和 `HAPPAIN_WEKNORA_PASSWORD`。`HAPPAIN_ASSETS_OWNER_ID` 对应获准使用资产中心的 Flow 管理员。用 [配置示例](../../../.env.example) 核对键名。诊断时只报告变量是否有值和登录结果。
-- Compose 从 `temp/weknora-local/.env` 取服务连接参数，WeKnora 从 Compose 网络访问 `postgres:5432`、`redis:6379` 的 DB 2 和 `minio:9000` 的私有 `weknora` 桶。宿主机从回环地址访问这些服务。确认 MinIO 数据目录与桶的应用权限符合当前部署。
+- Compose 从 `temp/weknora-local/.env` 取服务连接参数，WeKnora 从 Compose 网络访问 `postgres:5432`、`redis:6379` 的 DB 2 和 `minio:9000` 的私有 `weknora` 桶。宿主机发布端口由同一文件的 `HAPPAIN_LOCAL_BIND_HOST` 控制。设为 `0.0.0.0` 后，用宿主机实际 IP 验证服务，再从另一台机器核对入站防火墙和网络连通性。确认 MinIO 数据目录与桶的应用权限符合当前部署。
 - 在仓库根目录运行 `docker compose --env-file temp/weknora-local/.env -f docker/happain-local/compose.yaml ps`。Windows 上若找不到 Docker CLI，先核对 Docker Desktop 的安装位置。查看各服务健康状态，验证 PostgreSQL 查询、Redis ACL 登录和 MinIO 就绪端点。避免输出展开后的 Compose 配置和本机密钥。
 
 ## 验证自动登录
