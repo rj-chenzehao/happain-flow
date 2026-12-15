@@ -9,7 +9,7 @@ import time
 import urllib.parse
 from ipaddress import ip_address, ip_network
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from starlette.responses import RedirectResponse
@@ -432,6 +432,7 @@ async def _record_login_success(ip: str) -> None:
 async def login_local(
     request: Request,
     response: Response,
+    background_tasks: BackgroundTasks,
     form_data: OAuth2PasswordRequestForm = Depends(),
     remember_me: bool = Form(default=True),
 ):
@@ -451,6 +452,10 @@ async def login_local(
     await _record_login_success(client_ip)
     token = create_access_token(str(user.id), token_version=user.token_version)
     _set_session_cookie(response, token, request, remember_me=remember_me)
+    if user.system_role == "admin" and str(user.id) == os.getenv("HAPPAIN_ASSETS_OWNER_ID", "").strip():
+        from app.gateway.weknora_bridge import prepare_after_login
+
+        background_tasks.add_task(prepare_after_login, str(user.id))
 
     return LoginResponse(
         expires_in=get_auth_config().token_expiry_days * 24 * 3600,

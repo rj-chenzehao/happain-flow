@@ -112,7 +112,7 @@ awk -v listen_lines="$listen_lines" '
         next
     }
     /^[[:space:]]*listen \[::1\]:2026;[[:space:]]*$/ { next }
-    { print }
+    { sub(/\.\.\/\.\.\/temp\/weknora-admission\//, "weknora-admission/"); print }
     END { if (replaced != 1) exit 1 }
 ' "$SOURCE_CONF" > "$RENDERED_CONF.tmp" || {
     rm -f "$RENDERED_CONF.tmp"

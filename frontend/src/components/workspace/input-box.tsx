@@ -72,6 +72,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Agent } from "@/core/agents/types";
 import { fetch } from "@/core/api/fetcher";
+import { assetJson, assetRequest } from "@/core/assets";
 import { useAuth } from "@/core/auth/AuthProvider";
 import { getBackendBaseURL } from "@/core/config";
 import {
@@ -109,6 +110,7 @@ import {
   retireProjectAttachments,
   useStagedProjectAttachments,
 } from "@/core/projects/composer-attach";
+import type { AttachProjectDocumentResult } from "@/core/projects/types";
 import {
   getThreadEffortOverride,
   reconcileThreadEffort,
@@ -169,6 +171,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 
+import { AssetPicker } from "./assets/picker";
 import { ContextUsageRing } from "./context-usage-ring";
 import { useMaybeWorkerPanel } from "./coordination/context";
 import { InputAttachment } from "./input-attachment";
@@ -3876,6 +3879,46 @@ export function InputBox({
                 className="px-2!"
                 disabled={composerLocked}
                 uploadLimits={uploadLimits}
+              />
+              <AssetPicker
+                key={threadId}
+                disabled={composerLocked}
+                maxBytes={(() => {
+                  if (
+                    !uploadLimits ||
+                    attachmentParts.length + projectAttachments.length >= uploadLimits.max_files
+                  ) {
+                    return -1;
+                  }
+                  const localBytes = attachmentParts.reduce(
+                    (sum, part) => sum + (part.file?.size ?? 0),
+                    0,
+                  );
+                  const storedBytes = projectAttachments.reduce(
+                    (sum, part) => sum + part.size_bytes,
+                    0,
+                  );
+                  return Math.min(
+                    uploadLimits.max_file_size,
+                    uploadLimits.max_total_size - localBytes - storedBytes,
+                  );
+                })()}
+                onSelect={async (entry, signal) => {
+                  const epoch = mentionEpoch.current;
+                  await onPrepareThread?.();
+                  signal.throwIfAborted();
+                  if (epoch !== mentionEpoch.current) return;
+                  const result = await assetRequest<AttachProjectDocumentResult>(
+                    "/entries/" +
+                      entry.id +
+                      "/attach/" +
+                      encodeURIComponent(threadId),
+                    assetJson("POST", {}, signal),
+                  );
+                  if (!signal.aborted && epoch === mentionEpoch.current) {
+                    setProjectAttachments((previous) => [...previous, result]);
+                  }
+                }}
               />
               <Tooltip
                 content={

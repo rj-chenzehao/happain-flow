@@ -15,6 +15,7 @@ rs.mock("@/components/workspace/nav-gate", () => ({
     user: null,
     staticMode: false,
     agentsEnabled: true,
+    assetsEnabled: false,
   }),
 }));
 

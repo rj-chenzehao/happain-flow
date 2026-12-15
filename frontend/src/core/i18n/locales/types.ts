@@ -724,6 +724,7 @@ export interface Translations {
     demoChats: string;
     agents: string;
     scheduledTasks: string;
+    assets: string;
     featureDisabledTooltip: string;
     channels: string;
     more: string;

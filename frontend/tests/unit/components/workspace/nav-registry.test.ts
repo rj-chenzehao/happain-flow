@@ -12,6 +12,7 @@ function ctx(overrides: Partial<NavGateContext> = {}): NavGateContext {
     user: null,
     staticMode: false,
     agentsEnabled: true,
+    assetsEnabled: false,
     ...overrides,
   };
 }
@@ -25,6 +26,7 @@ test("registry defines the shipped menu in order", () => {
     "scheduled-tasks",
     "usage",
     "capabilities",
+    "assets",
   ]);
 });
 
@@ -60,6 +62,7 @@ test("search and the page entries are configurable", () => {
     "scheduled-tasks",
     "usage",
     "capabilities",
+    "assets",
   ]);
 });
 
@@ -89,6 +92,13 @@ test("agents is shown disabled while the api flag is off", () => {
   expect(agents).toBeDefined();
   expect(agents?.isDisabled?.(ctx({ agentsEnabled: false }))).toBe(true);
   expect(agents?.isDisabled?.(ctx())).toBe(false);
+});
+
+test("asset center is visible only when the asset API grants access", () => {
+  const assets = NAV_ITEMS.find((item) => item.key === "assets");
+
+  expect(assets?.isEnabled?.(ctx())).toBe(false);
+  expect(assets?.isEnabled?.(ctx({ assetsEnabled: true }))).toBe(true);
 });
 
 describe("registry contract", () => {

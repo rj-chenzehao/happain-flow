@@ -3,6 +3,7 @@ import {
   BotIcon,
   CalendarClock,
   ChartColumn,
+  FolderOpenIcon,
   MessageSquarePlus,
   MessagesSquare,
   SearchIcon,
@@ -141,5 +142,21 @@ export const NAV_ITEMS: readonly NavItemDefinition[] = [
       href: "/workspace/capabilities",
       matches: (pathname) => pathname.startsWith("/workspace/capabilities"),
     },
+  },
+  {
+    key: "assets",
+    configurable: true,
+    defaultGroup: "primary",
+    order: 60,
+    label: (t) => t.sidebar.assets,
+    icon: FolderOpenIcon,
+    target: {
+      kind: "link",
+      href: "/workspace/assets",
+      matches: (pathname) =>
+        pathname === "/workspace/assets" ||
+        pathname.startsWith("/workspace/assets/"),
+    },
+    isEnabled: (ctx) => ctx.assetsEnabled,
   },
 ];

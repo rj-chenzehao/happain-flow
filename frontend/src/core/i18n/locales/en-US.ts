@@ -887,6 +887,7 @@ export const enUS: Translations = {
     demoChats: "Demo chats",
     agents: "Agents",
     scheduledTasks: "Scheduled tasks",
+    assets: "Asset Center",
     featureDisabledTooltip: "Feature not enabled",
     more: "More",
     customize: "Customize menu",

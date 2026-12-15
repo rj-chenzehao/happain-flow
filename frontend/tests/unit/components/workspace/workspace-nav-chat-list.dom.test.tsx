@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 const mocks = rs.hoisted(() => ({
   agentsEnabled: { value: true },
+  assetsEnabled: { value: false },
   user: { value: null as { permissions: string[] } | null },
   settings: {
     value: {
@@ -50,6 +51,7 @@ rs.mock("@/components/workspace/nav-gate", () => ({
     user: mocks.user.value,
     staticMode: false,
     agentsEnabled: mocks.agentsEnabled.value,
+    assetsEnabled: mocks.assetsEnabled.value,
   }),
 }));
 rs.mock("@/core/settings/hooks", () => ({
@@ -79,6 +81,7 @@ function menuLabels(): string[] {
 
 beforeEach(() => {
   mocks.agentsEnabled.value = true;
+  mocks.assetsEnabled.value = false;
   mocks.user.value = null;
   mocks.settings.value = {
     navLayout: {
@@ -111,6 +114,16 @@ test("hides gated entries such as token usage without runs:read", () => {
   renderNav();
 
   expect(menuLabels()).not.toContain(enUS.usage.title);
+  expect(menuLabels()).not.toContain(enUS.sidebar.assets);
+});
+
+test("links to the asset center when the asset API grants access", () => {
+  mocks.assetsEnabled.value = true;
+  renderNav();
+
+  expect(
+    screen.getByRole("link", { name: enUS.sidebar.assets }).getAttribute("href"),
+  ).toBe("/workspace/assets");
 });
 
 test("shows token usage for a reader with runs:read", () => {

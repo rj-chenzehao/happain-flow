@@ -25,6 +25,7 @@ from app.gateway.health import READINESS_CHECKPOINTER_CONFIG_ATTR, READINESS_PRO
 from app.gateway.routers import (
     agents,
     artifacts,
+    assets,
     assistants_compat,
     auth,
     browser,
@@ -1451,6 +1452,7 @@ This gateway provides runtime endpoints for agent runs plus custom endpoints for
 
     # Artifacts API is mounted at /api/threads/{thread_id}/artifacts
     app.include_router(artifacts.router)
+    app.include_router(assets.router)
 
     # Browser API is mounted at /api/threads/{thread_id}/browser
     app.include_router(browser.router)

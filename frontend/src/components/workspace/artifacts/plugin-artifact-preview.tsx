@@ -18,21 +18,23 @@ import {
 
 function MountedPreview({
   renderer,
-  filepath,
-  threadId,
-  isMock,
+  filename,
+  url,
+  identity,
   viewerId,
   rendererKey,
+  renderError,
 }: {
   renderer: ArtifactPreviewRenderer;
-  filepath: string;
-  threadId: string;
-  isMock?: boolean;
+  filename: string;
+  url: string;
+  identity: string;
   viewerId: string;
   rendererKey: string;
+  renderError: (retry: () => void) => React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const { locale, t } = useI18n();
+  const { locale } = useI18n();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (failed || !ref.current) return;
@@ -49,7 +51,7 @@ function MountedPreview({
     };
     try {
       controller = renderer.mount(root, {
-        filename: getFileName(filepath),
+        filename,
         locale,
         signal: abort.signal,
         onError,
@@ -59,10 +61,7 @@ function MountedPreview({
         },
         readFile: async () => {
           state = undefined;
-          const { bytes, etag } = await readPreviewFile(
-            urlOfArtifact({ filepath, threadId, isMock }),
-            abort.signal,
-          );
+          const { bytes, etag } = await readPreviewFile(url, abort.signal);
           let version = etag ? `etag:${etag}` : undefined;
           if (!version && globalThis.crypto?.subtle) {
             try {
@@ -83,7 +82,7 @@ function MountedPreview({
           if (version)
             state = readingStateAccess(
               viewerId,
-              JSON.stringify([threadId, filepath, rendererKey, version]),
+              JSON.stringify([identity, rendererKey, version]),
             );
           return bytes;
         },
@@ -104,29 +103,18 @@ function MountedPreview({
     };
   }, [
     renderer,
-    filepath,
-    threadId,
-    isMock,
+    filename,
+    url,
+    identity,
     locale,
     failed,
     viewerId,
     rendererKey,
   ]);
   return failed ? (
-    <ArtifactPreviewError
-      filepath={filepath}
-      threadId={threadId}
-      isMock={isMock}
-      message={t.artifactPreview.previewFailed}
-      downloadLabel={t.common.download}
-      onRetry={() => setFailed(false)}
-    />
+    renderError(() => setFailed(false))
   ) : (
-    <div
-      ref={ref}
-      className="size-full min-w-0"
-      aria-label={getFileName(filepath)}
-    />
+    <div ref={ref} className="size-full min-w-0" aria-label={filename} />
   );
 }
 
@@ -176,7 +164,45 @@ export function PluginArtifactPreview(props: {
       renderer={match.renderer}
       viewerId={viewerId ?? "anonymous"}
       rendererKey={`${match.contribution.namespace}:${match.renderer.id}`}
-      {...props}
+      filename={getFileName(props.filepath)}
+      identity={JSON.stringify([props.threadId, props.filepath])}
+      url={urlOfArtifact(props)}
+      renderError={(retry) => (
+        <ArtifactPreviewError
+          {...props}
+          message={t.artifactPreview.previewFailed}
+          downloadLabel={t.common.download}
+          onRetry={retry}
+        />
+      )}
+    />
+  );
+}
+
+export function LibraryOfficePreview({
+  filename,
+  url,
+  fallback,
+}: {
+  filename: string;
+  url: string;
+  fallback: (retry?: () => void) => React.ReactNode;
+}) {
+  const { match, isLoading, viewerId } = useArtifactPreviewRenderer(filename);
+  const { locale, t } = useI18n();
+  if (isLoading)
+    return <p className="p-4 text-sm">{t.artifactPreview.loadingPreview}</p>;
+  if (!match || !viewerId) return fallback();
+  return (
+    <MountedPreview
+      key={JSON.stringify([viewerId, url, locale, match.renderer.id])}
+      filename={filename}
+      url={url}
+      identity={url}
+      viewerId={viewerId}
+      renderer={match.renderer}
+      rendererKey={match.contribution.namespace + ":" + match.renderer.id}
+      renderError={fallback}
     />
   );
 }

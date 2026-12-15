@@ -43,6 +43,7 @@ rs.mock("@/components/workspace/nav-gate", () => ({
     user: mocks.user.value,
     staticMode: false,
     agentsEnabled: mocks.agentsEnabled.value,
+    assetsEnabled: false,
   }),
 }));
 rs.mock("@/core/settings/hooks", () => ({
