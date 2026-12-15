@@ -1,0 +1,9 @@
+FROM docker.1ms.run/pgvector/pgvector:0.8.6-pg17@sha256:cf134a767f474095eeba57e0117be8e568e011a63f33fbf252f14c9b760f8e6f AS pgvector
+
+FROM paradedb/paradedb:v0.25.11-pg17@sha256:07356fcbfdf68c446a964dd378b6d89af901b7737de6f514da5c2b81a0c23118
+# The two images use the same PostgreSQL 17 extension ABI. Copy the Debian
+# bookworm build onto trixie, whose libc also supports the older binary.
+COPY --from=pgvector /usr/lib/postgresql/17/lib/vector.so /usr/lib/postgresql/17/lib/vector.so
+COPY --from=pgvector /usr/share/postgresql/17/extension/vector* /usr/share/postgresql/17/extension/
+# The inherited vector bitcode belongs to 0.8.4; use the replacement library.
+RUN rm -rf /usr/lib/postgresql/17/lib/bitcode/vector /usr/lib/postgresql/17/lib/bitcode/vector.index.bc

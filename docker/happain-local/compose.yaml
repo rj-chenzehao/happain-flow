@@ -1,0 +1,157 @@
+name: happain-local
+
+services:
+  postgres:
+    image: happain-local/postgres:17-pgsearch0.25.11-vector0.8.6
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: ${HAPPAIN_POSTGRES_PASSWORD:?required}
+      POSTGRES_DB: postgres
+    ports:
+      - '127.0.0.1:${HAPPAIN_POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U root -d postgres -Atqc "SELECT 1"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7@sha256:314425e49d4aad0c72746c97b72b5f258e8b5db372e61e0f1d9956866f3e0b7c
+    restart: unless-stopped
+    command: [redis-server, --appendonly, 'yes', --aclfile, /etc/redis/users.acl]
+    environment:
+      REDISCLI_AUTH: ${HAPPAIN_REDIS_PASSWORD:?required}
+    ports:
+      - '127.0.0.1:${HAPPAIN_REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis-data:/data
+      - type: bind
+        source: '${HAPPAIN_LOCAL_STATE_DIR:?required}/redis.acl'
+        target: /etc/redis/users.acl
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: [CMD-SHELL, 'redis-cli --user root ping | grep -qx PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  minio:
+    image: docker.1ms.run/pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    restart: unless-stopped
+    command: [server, --console-address, ':9001', /data]
+    environment:
+      MINIO_ROOT_USER: ${HAPPAIN_MINIO_ADMIN:?required}
+      MINIO_ROOT_PASSWORD: ${HAPPAIN_MINIO_PASSWORD:?required}
+    ports:
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
+    volumes:
+      - type: bind
+        source: '${HAPPAIN_MINIO_DATA_DIR:?required}'
+        target: /data
+        bind: {create_host_path: false}
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://127.0.0.1:9000/minio/health/ready']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  docreader:
+    image: wechatopenai/weknora-docreader:v0.9.1
+    restart: unless-stopped
+    env_file: '${HAPPAIN_WEKNORA_ENV:?required}'
+    environment:
+      DOCREADER_IMAGE_OUTPUT_DIR: /tmp/docreader
+      DOCREADER_GRPC_PORT: '50051'
+      MAX_FILE_SIZE_MB: '50'
+    volumes:
+      - docreader-tmp:/tmp/docreader
+    healthcheck:
+      test: [CMD, grpc_health_probe, '-addr=127.0.0.1:50051']
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+
+  app:
+    image: wechatopenai/weknora-app:v0.9.1
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      minio: {condition: service_healthy}
+      docreader: {condition: service_healthy}
+    env_file: '${HAPPAIN_WEKNORA_ENV:?required}'
+    environment:
+      DB_DRIVER: postgres
+      DB_HOST: postgres
+      DB_PORT: '5432'
+      DB_NAME: WeKnora
+      DB_USER: root
+      DB_PASSWORD: ${HAPPAIN_POSTGRES_PASSWORD:?required}
+      REDIS_ADDR: redis:6379
+      REDIS_USERNAME: root
+      REDIS_PASSWORD: ${HAPPAIN_REDIS_PASSWORD:?required}
+      REDIS_DB: '2'
+      DOCREADER_ADDR: docreader:50051
+      DOCREADER_TRANSPORT: grpc
+      RETRIEVE_DRIVER: postgres
+      STORAGE_TYPE: minio
+      MINIO_ENDPOINT: minio:9000
+      MINIO_BUCKET_NAME: weknora
+      MINIO_ACCESS_KEY_ID: ${HAPPAIN_MINIO_WEKNORA_USER:?required}
+      MINIO_SECRET_ACCESS_KEY: ${HAPPAIN_MINIO_WEKNORA_PASSWORD:?required}
+      MINIO_USE_SSL: 'false'
+      SSRF_WHITELIST_EXTRA: minio
+      OIDC_AUTH_ENABLE: 'false'
+      DISABLE_REGISTRATION: 'true'
+      WEKNORA_SANDBOX_DOCKER_ENABLED: 'false'
+      AUTO_MIGRATE: 'true'
+      APP_PORT: '8080'
+    volumes:
+      - weknora-files:/data/files
+      - docreader-tmp:/tmp/docreader:ro
+      - type: bind
+        source: '${HAPPAIN_WEKNORA_CONFIG:?required}'
+        target: /app/config/config.yaml
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://127.0.0.1:8080/health']
+      interval: 10s
+      timeout: 5s
+      start_period: 45s
+      retries: 12
+
+  frontend:
+    image: wechatopenai/weknora-ui:v0.9.1
+    restart: unless-stopped
+    depends_on:
+      app: {condition: service_healthy}
+    environment:
+      APP_HOST: app
+      APP_PORT: '8080'
+      MAX_FILE_SIZE_MB: '50'
+      MAX_SKILL_BUNDLE_SIZE_MB: '256'
+    ports:
+      - '127.0.0.1:${HAPPAIN_WEKNORA_PORT:-80}:80'
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://127.0.0.1/']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  postgres-data:
+  redis-data:
+  docreader-tmp:
+  weknora-files:
+    external: true
+    name: weknora_data-files
