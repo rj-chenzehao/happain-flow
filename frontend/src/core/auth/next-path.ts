@@ -1,4 +1,4 @@
-export const DEFAULT_AUTH_NEXT_PATH = "/workspace";
+export const DEFAULT_AUTH_NEXT_PATH = "/workspace/chats/new";
 
 // The URL parser deletes tab, LF and CR before parsing, so `/\n//evil.example`
 // passes the `//` check below and then navigates to `//evil.example`.

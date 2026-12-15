@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useContext, useState } from "react";
 
-import { RememberSessionOption } from "@/components/auth/remember-session-option";
 import { Button } from "@/components/ui/button";
 import { FlickeringGrid } from "@/components/ui/flickering-grid";
 import { Input } from "@/components/ui/input";
@@ -45,7 +44,6 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(true);
   const [isLogin, setIsLogin] = useState(true);
   const [ssoProviders, setSsoProviders] = useState<
     { id: string; display_name: string; type: string }[]
@@ -102,7 +100,6 @@ export default function LoginPage() {
 
   useEffect(() => {
     const preference = loadRememberLoginPreference();
-    setRememberMe(preference.rememberMe);
     if (preference.email) {
       setEmail(preference.email);
     }
@@ -196,10 +193,10 @@ export default function LoginPage() {
       const body = isLogin
         ? new URLSearchParams({
             password,
-            remember_me: String(rememberMe),
+            remember_me: "true",
             username: address,
           })
-        : JSON.stringify({ email: address, password, remember_me: rememberMe });
+        : JSON.stringify({ email: address, password, remember_me: true });
 
       const headers: HeadersInit = isLogin
         ? { "Content-Type": "application/x-www-form-urlencoded" }
@@ -232,7 +229,7 @@ export default function LoginPage() {
         return;
       }
 
-      saveRememberLoginPreference({ email: address, rememberMe });
+      saveRememberLoginPreference({ email: address, rememberMe: true });
 
       // Both login and register set a cookie — redirect to workspace
       router.push(redirectPath);
@@ -345,11 +342,6 @@ export default function LoginPage() {
             />
           </div>
 
-          <RememberSessionOption
-            checked={rememberMe}
-            onCheckedChange={setRememberMe}
-          />
-
           {error && <p className="text-sm text-red-500">{error}</p>}
 
           <Button type="submit" className="w-full" disabled={loading}>
@@ -388,7 +380,7 @@ export default function LoginPage() {
                 className="w-full"
                 disabled={loading}
                 onClick={() => {
-                  window.location.href = `/api/v1/auth/oauth/${provider.id}?next=${encodeURIComponent(redirectPath)}&remember_me=${String(rememberMe)}`;
+                  window.location.href = `/api/v1/auth/oauth/${provider.id}?next=${encodeURIComponent(redirectPath)}&remember_me=true`;
                 }}
               >
                 {t.login.continueWith(provider.display_name)}
@@ -412,12 +404,6 @@ export default function LoginPage() {
             </button>
           </div>
         )}
-
-        <div className="text-muted-foreground text-center text-xs">
-          <Link href="/" className="hover:underline">
-            {t.login.backToHome}
-          </Link>
-        </div>
       </div>
     </div>
   );

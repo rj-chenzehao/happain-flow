@@ -24,6 +24,13 @@ test.describe("workspace login bounce", () => {
     );
   });
 
+  test("opens the sign-in form from the home URL", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(page).toHaveURL("/login");
+    await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
+  });
+
   test("keeps the deep link's query string in next", async ({ page }) => {
     await page.goto("/workspace/scheduled-tasks?task_id=task-1");
 

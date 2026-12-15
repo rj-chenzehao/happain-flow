@@ -39,8 +39,11 @@ describe("auth next path validation", () => {
   });
 
   test("falls back for unsafe paths", () => {
-    expect(resolveAuthNextPath("/\\evil.example")).toBe("/workspace");
-    expect(resolveAuthNextPath("/\n//evil.example")).toBe("/workspace");
+    expect(resolveAuthNextPath(null)).toBe("/workspace/chats/new");
+    expect(resolveAuthNextPath("/\\evil.example")).toBe("/workspace/chats/new");
+    expect(resolveAuthNextPath("/\n//evil.example")).toBe(
+      "/workspace/chats/new",
+    );
     expect(resolveAuthNextPath("/safe", "/fallback")).toBe("/safe");
   });
 });

@@ -1164,6 +1164,7 @@ export default function ChatPage() {
                           context={settings.context}
                           extraHeader={
                             isWelcomeMode &&
+                            searchParams.get("mode") === "skill" &&
                             !hasGoal &&
                             !hasTodos && (
                               <Welcome mode={settings.context.mode} />
