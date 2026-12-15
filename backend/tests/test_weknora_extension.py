@@ -504,3 +504,149 @@ async def test_wiki_empty_fallback_never_repeats_queries_or_sends_short_terms(ad
     provider, calls, *_ = adapter
     assert not (await provider.entries_search(query, context=KnowledgeRequestContext("alice", "lead_agent"))).hits
     assert [r.url.params["q"] for r in calls if r.url.path.endswith("/wiki/search")] == expected
+
+
+@pytest.mark.asyncio
+async def test_page_managed_models_sync_create_and_rerank(adapter, monkeypatch, tmp_path):
+    from uuid import uuid4
+
+    from deerflow_extension_api.auth import EXTENSION_PLUGIN_AUTHZ_RESOLVER_ASYNC_KEY, EXTENSION_PRINCIPAL_RESOLVER_KEY, ExtensionPrincipal
+    from deerflow_extension_weknora import WeKnoraProvider, management
+    from deerflow_extension_weknora.upstream import WeKnoraAPI
+    from fastapi import FastAPI
+
+    monkeypatch.setenv("DEER_FLOW_HOME", str(tmp_path))
+    calls = []
+    models = {}
+    bases = {"legacy": {"id": "legacy", "name": "Existing", "embedding_model_id": "existing-embedding"}}
+    docs = {}
+    failures = {"model_create": True, "base_create": True}
+
+    def upstream(request):
+        path = request.url.path.removeprefix("/api/v1")
+        data = json.loads(request.content) if request.content and request.headers.get("content-type") == "application/json" else None
+        key = request.headers["X-API-Key"]
+        calls.append((request.method, path, key, data))
+        assert request.headers["X-Tenant-ID"] == "42"
+        if key == "bad-management":
+            return httpx.Response(403, text="bad-management secret upstream body")
+        if path == "/models" and request.method == "GET":
+            result = list(models.values())
+        elif path.endswith("/debug"):
+            assert b"Cedar" in request.content
+            score = "invalid" if failures.get("bad_scores") else 0.91
+            result = {"ok": True, "raw_response": [{"index": 0, "relevance_score": score}]}
+        elif path.startswith("/models/"):
+            result = models[path.rsplit("/", 1)[-1]]
+        elif path == "/models":
+            ident = f"model-{len(models) + 1}"
+            models[ident] = result = {"id": ident, **data}
+            if failures.pop("model_create", False):
+                raise httpx.ReadTimeout("sensitive message", request=request)
+        elif path == "/initialization/embedding/test":
+            assert data["provider"] == "openai"
+            assert data["apiKey"] == "synthetic-embedding-key"
+            result = {"available": True, "dimension": 1024}
+        elif path == "/initialization/rerank/check":
+            assert data["provider"] == "cohere"
+            assert data["apiKey"] == "synthetic-rerank-key"
+            result = {"available": True}
+        elif path == "/knowledge-bases" and request.method == "GET":
+            result = list(bases.values())
+        elif path == "/knowledge-bases" and data == []:
+            assert key == "manage-key"
+            return httpx.Response(400)
+        elif path == "/knowledge-bases":
+            assert key == "manage-key"
+            bases[data["id"]] = result = data
+            if failures.pop("base_create", False):
+                raise httpx.ReadTimeout("sensitive message", request=request)
+        elif path.startswith("/knowledge-bases/"):
+            base = path.split("/")[2]
+            if base not in bases:
+                return httpx.Response(404)
+            if path.endswith("/hybrid-search"):
+                assert key == "retrieve-key"
+                assert data["knowledge_ids"] == ["doc-1"]
+                assert data["rerank"] == {"model_id": "model-2"}
+                outcome = "model_error" if failures.get("rerank") else "applied"
+                return httpx.Response(200, json={"success": True, "meta": {"rerank": {"outcome": outcome, "model_id": "model-2"}}, "data": [{"knowledge_id": "doc-1", "knowledge_title": "Guide", "content": "Cedar evidence"}]})
+            if path.endswith("/knowledge/manual"):
+                assert key == "manage-key"
+                docs["doc-1"] = result = {"id": "doc-1", "knowledge_base_id": base, "parse_status": "completed", "enable_status": "enabled"}
+            elif path.endswith("/embedding-model"):
+                assert key == "manage-key"
+                if any(row["knowledge_base_id"] == base for row in docs.values()):
+                    return httpx.Response(409)
+                bases[base]["embedding_model_id"] = data["embedding_model_id"]
+                result = bases[base]
+            else:
+                result = bases[base]
+        elif path == "/knowledge/doc-1":
+            assert key == "retrieve-key"
+            result = docs["doc-1"]
+        else:
+            raise AssertionError(path)
+        return httpx.Response(200, json={"success": True, "data": result})
+
+    transport = httpx.MockTransport(upstream)
+    monkeypatch.setattr(management, "WeKnoraAPI", lambda connection: WeKnoraAPI(connection, transport=transport))
+    provider = WeKnoraProvider({"managed": True}, transport=transport)
+    app = FastAPI()
+    app.include_router(management.build_router(provider.managed_store))
+
+    async def authorized(*args):
+        return True
+
+    setattr(app.state, EXTENSION_PLUGIN_AUTHZ_RESOLVER_ASYNC_KEY, authorized)
+    setattr(app.state, EXTENSION_PRINCIPAL_RESOLVER_KEY, lambda req: ExtensionPrincipal("alice", is_admin=req.headers.get("x-admin") == "yes"))
+    scope = {"version": 1, "mode": "selected"}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test/api/extensions/weknora-settings/", follow_redirects=True) as test:
+        settings_path = ""
+        assert (await test.get(settings_path)).status_code == 403
+        assert not calls
+        test.headers["x-admin"] = "yes"
+        connection = {"base_url": "https://weknora.test", "tenant_id": "42", "retrieve_key": "retrieve-key", "manage_key": "manage-key"}
+        assert (await test.put("connection", json=connection)).status_code == 200
+        failed = await test.put("connection", json={**connection, "manage_key": "bad-management"})
+        assert failed.status_code == 403 and failed.json() == {"detail": "model_access"}
+        embedding = {"kind": "embedding", "provider": "openai", "model": "embedding-v1", "api_key": "synthetic-embedding-key"}
+        assert (await test.post("models", json=embedding)).json() == {"detail": "model_create"}
+        assert (await test.get(settings_path)).json()["models"] == []
+        saved_embedding = (await test.post("models", json=embedding)).json()
+        assert saved_embedding["dimension"] == 1024 and len(models) == 1
+        rerank = {"kind": "rerank", "provider": "cohere", "model": "rerank-v1", "api_key": "synthetic-rerank-key"}
+        failures["bad_scores"] = True
+        assert (await test.post("models", json=rerank)).json() == {"detail": "rerank_scores"}
+        failures["bad_scores"] = False
+        saved_rerank = (await test.post("models", json=rerank)).json()
+        assert (await test.put("defaults", json={"embedding": saved_embedding["id"], "rerank": saved_rerank["id"]})).status_code == 200
+        base_id = str(uuid4())
+        new_base = {"request_id": base_id, "name": "Test base"}
+        assert (await test.post("bases", json=new_base)).status_code == 502
+        assert (await test.post("bases", json=new_base)).json() == {"id": base_id}
+        assert bases[base_id]["embedding_model_id"] == "model-1" and bases["legacy"]["embedding_model_id"] == "existing-embedding"
+        assert (await test.put(f"bases/{base_id}/models", json={"embedding": saved_embedding["id"]})).status_code == 200
+        assert (await test.post(f"bases/{base_id}/documents", json={"title": "Guide", "content": "Cedar evidence"})).status_code == 200
+        assert (await test.get(f"bases/{base_id}/documents/doc-1")).json()["parse_status"] == "completed"
+        assert (await test.put(f"bases/{base_id}/models", json={"embedding": saved_embedding["id"]})).status_code == 409
+        status = await test.get(settings_path)
+        assert "synthetic-embedding-key" not in status.text and "manage-key" not in status.text
+        assert b"synthetic-embedding-key" not in (tmp_path / "weknora" / "settings.enc").read_bytes()
+
+        context = KnowledgeRequestContext("alice", "lead_agent", authenticated_user_id="alice")
+        page = await provider.catalog(context=context, page=1, page_size=20, search="")
+        assert [item.name for item in page.items] == ["Test base"]
+        with pytest.raises(PermissionError):
+            await provider.catalog(context=KnowledgeRequestContext("someone", "lead_agent", authenticated_user_id="someone"), page=1, page_size=20, search="")
+        scope["dataset_ids"] = [page.items[0].id]
+        scope["document_filters"] = [{"dataset_id": page.items[0].id, "document_ids": ["doc-1"]}]
+        context = KnowledgeRequestContext("alice", "lead_agent", scope=scope, authenticated_user_id="alice")
+        result = await provider.search_scoped("cedar", context=context)
+        assert result.hits[0].source.excerpt == "Cedar evidence" and not result.rerank_degraded
+        failures["rerank"] = True
+        result = await provider.search_scoped("cedar", context=context)
+        assert result.rerank_degraded and len(result.hits) == 1
+
+    assert sum(method == "POST" and path == "/models" for method, path, _, _ in calls) == 2
+    assert sum(method == "POST" and path == "/knowledge-bases" and isinstance(body, dict) for method, path, _, body in calls) == 1

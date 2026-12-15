@@ -4,6 +4,7 @@ import {
   BotIcon,
   BellIcon,
   CableIcon,
+  DatabaseIcon,
   InfoIcon,
   BrainIcon,
   PaletteIcon,
@@ -80,6 +81,13 @@ const ModelSettingsPage = dynamic(
     import("./model-settings-page").then((module) => module.ModelSettingsPage),
   { loading: SettingsPageLoading },
 );
+const WeKnoraSettingsPage = dynamic(
+  () =>
+    import("./weknora-settings-page").then(
+      (module) => module.WeKnoraSettingsPage,
+    ),
+  { loading: SettingsPageLoading },
+);
 const UserSettingsPage = dynamic(
   () =>
     import("./user-settings-page").then((module) => module.UserSettingsPage),
@@ -93,6 +101,7 @@ const AboutSettingsPage = dynamic(
 
 export type SettingsSection =
   | "models"
+  | "knowledge"
   | "users"
   | "account"
   | "appearance"
@@ -108,7 +117,7 @@ type SettingsDialogProps = React.ComponentProps<typeof Dialog> & {
 
 export function SettingsDialog(props: SettingsDialogProps) {
   const { defaultSection = "appearance", ...dialogProps } = props;
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { user } = useAuth();
   const isAdmin = user?.system_role === "admin";
   const [activeSection, setActiveSection] =
@@ -165,15 +174,25 @@ export function SettingsDialog(props: SettingsDialogProps) {
     // entry point itself is hidden; the page still guards independently in
     // case a stale dialog store ever activates the section.
     if (isAdmin) {
-      items.splice(1, 0, {
-        id: "users",
-        label: t.settings.sections.users,
-        icon: UserCogIcon,
-      });
+      items.splice(
+        1,
+        0,
+        {
+          id: "knowledge",
+          label: locale === "zh-CN" ? "知识库" : "Knowledge",
+          icon: DatabaseIcon,
+        },
+        {
+          id: "users",
+          label: t.settings.sections.users,
+          icon: UserCogIcon,
+        },
+      );
     }
     return items;
   }, [
     isAdmin,
+    locale,
     t.settings.sections.models,
     t.settings.sections.users,
     t.settings.sections.account,
@@ -235,6 +254,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
           <ScrollArea className="h-full min-h-0 rounded-lg border">
             <div className="space-y-8 p-6">
               {activeId === "models" && <ModelSettingsPage />}
+              {activeId === "knowledge" && <WeKnoraSettingsPage />}
               {activeId === "users" && <UserSettingsPage />}
               {activeId === "account" && <AccountSettingsPage />}
               {activeId === "appearance" && <AppearanceSettingsPage />}

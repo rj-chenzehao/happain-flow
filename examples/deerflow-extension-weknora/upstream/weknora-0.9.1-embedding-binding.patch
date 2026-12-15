@@ -1,0 +1,151 @@
+diff --git a/internal/router/routes_knowledge.go b/internal/router/routes_knowledge.go
+--- a/internal/router/routes_knowledge.go
++++ b/internal/router/routes_knowledge.go
+@@ -241,6 +241,7 @@
+ 		// handler 内再按 permission/所有者租户做最终判定 —— 尤其 DeleteKnowledgeBase
+ 		// 以调用者「自身」租户(c.Keys，未被 KBAccess 改写)校验 kb.TenantID，
+ 		// 把删除锁死为「所有者租户 + Admin」，共享 editor 无法删除源 KB。
++		kbManagement.PATCH("/:id/embedding-model", g.OwnedKBOrAdmin(), g.KBAccessWrite("id"), handler.BindEmptyKnowledgeBaseEmbedding)
+ 		kbManagement.PUT("/:id", g.OwnedKBOrAdmin(), g.KBAccessWrite("id"), handler.UpdateKnowledgeBase)
+ 		kbManagement.PATCH("/:id", g.OwnedKBOrAdmin(), g.KBAccessWrite("id"), handler.PatchKnowledgeBase)
+ 		// 立即重新生成知识库 AI 描述 — 与更新知识库同档鉴权；同步执行一次小模型调用。
+diff --git a/internal/handler/knowledgebase.go b/internal/handler/knowledgebase.go
+--- a/internal/handler/knowledgebase.go
++++ b/internal/handler/knowledgebase.go
+@@ -817,6 +817,40 @@
+ 		"success": true,
+ 		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+ 	})
++}
++
++// BindEmptyKnowledgeBaseEmbedding changes only the embedding binding of an owned document base.
++func (h *KnowledgeBaseHandler) BindEmptyKnowledgeBaseEmbedding(c *gin.Context) {
++	ctx := c.Request.Context()
++	kb, _, _, permission, err := h.validateAndGetKnowledgeBase(c)
++	if err != nil {
++		_ = c.Error(err)
++		return
++	}
++	if kb.TenantID != types.CallerFromContext(ctx).TenantID || permission != types.OrgRoleAdmin {
++		_ = c.Error(apperrors.NewForbiddenError("Only the owning workspace can bind an embedding model"))
++		return
++	}
++	var req struct {
++		EmbeddingModelID string `json:"embedding_model_id" binding:"required"`
++	}
++	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.EmbeddingModelID) == "" {
++		_ = c.Error(apperrors.NewBadRequestError("embedding_model_id is required"))
++		return
++	}
++	binder, ok := h.service.(interface {
++		BindEmptyKnowledgeBaseEmbedding(context.Context, uint64, string, string) error
++	})
++	if !ok {
++		_ = c.Error(apperrors.NewInternalServerError("Embedding binding unavailable"))
++		return
++	}
++	modelID := strings.TrimSpace(req.EmbeddingModelID)
++	if err := binder.BindEmptyKnowledgeBaseEmbedding(ctx, kb.TenantID, kb.ID, modelID); err != nil {
++		_ = c.Error(err)
++		return
++	}
++	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"embedding_model_id": modelID}})
+ }
+ 
+ // UpdateKnowledgeBaseRequest defines the request body structure for updating a knowledge base
+diff --git a/internal/application/service/knowledgebase.go b/internal/application/service/knowledgebase.go
+--- a/internal/application/service/knowledgebase.go
++++ b/internal/application/service/knowledgebase.go
+@@ -1381,6 +1381,26 @@
+ 	return dataSourceIDs
+ }
+ 
++func (s *knowledgeBaseService) BindEmptyKnowledgeBaseEmbedding(ctx context.Context, tenantID uint64, id, modelID string) error {
++	model, err := s.modelService.GetModelByID(ctx, modelID)
++	if err != nil || model == nil || model.Type != types.ModelTypeEmbedding || model.TenantID != tenantID {
++		return apperrors.NewBadRequestError("Invalid embedding model")
++	}
++	binder, ok := s.repo.(interface {
++		BindEmptyKnowledgeBaseEmbedding(context.Context, uint64, string, string) error
++	})
++	if !ok {
++		return apperrors.NewInternalServerError("Embedding binding unavailable")
++	}
++	if err := binder.BindEmptyKnowledgeBaseEmbedding(ctx, tenantID, id, modelID); err != nil {
++		if errors.Is(err, repository.ErrEmptyEmbeddingBindingConflict) {
++			return apperrors.NewBadRequestError("Only an empty document knowledge base can change its embedding model")
++		}
++		return apperrors.NewInternalServerError("Could not bind embedding model")
++	}
++	return nil
++}
++
+ // SetEmbeddingModel sets the embedding model for a knowledge base
+ func (s *knowledgeBaseService) SetEmbeddingModel(ctx context.Context, id string, modelID string) error {
+ 	if id == "" {
+diff --git a/internal/application/repository/knowledgebase.go b/internal/application/repository/knowledgebase.go
+--- a/internal/application/repository/knowledgebase.go
++++ b/internal/application/repository/knowledgebase.go
+@@ -11,6 +11,35 @@
+ )
+ 
+ var ErrKnowledgeBaseNotFound = errors.New("knowledge base not found")
++
++var ErrEmptyEmbeddingBindingConflict = errors.New("embedding binding conflict")
++
++// The namespace lock is shared with the knowledge trigger across database workers.
++func (r *knowledgeBaseRepository) BindEmptyKnowledgeBaseEmbedding(ctx context.Context, tenantID uint64, id, modelID string) error {
++	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
++		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "happain-embedding:"+id).Error; err != nil {
++			return err
++		}
++		var kb types.KnowledgeBase
++		if err := tx.Where("id = ? AND tenant_id = ? AND type = ?", id, tenantID, types.KnowledgeBaseTypeDocument).First(&kb).Error; err != nil {
++			if errors.Is(err, gorm.ErrRecordNotFound) {
++				return ErrEmptyEmbeddingBindingConflict
++			}
++			return err
++		}
++		if kb.EmbeddingModelID == modelID {
++			return nil
++		}
++		var count int64
++		if err := tx.Unscoped().Model(&types.Knowledge{}).Where("knowledge_base_id = ?", id).Count(&count).Error; err != nil {
++			return err
++		}
++		if count != 0 {
++			return ErrEmptyEmbeddingBindingConflict
++		}
++		return tx.Model(&kb).Updates(map[string]interface{}{"embedding_model_id": modelID, "updated_at": time.Now()}).Error
++	})
++}
+ 
+ // knowledgeBaseRepository implements the KnowledgeBaseRepository interface
+ type knowledgeBaseRepository struct {
+diff --git a/migrations/versioned/000138_happain_embedding_binding.up.sql b/migrations/versioned/000138_happain_embedding_binding.up.sql
+new file mode 100644
+--- /dev/null
++++ b/migrations/versioned/000138_happain_embedding_binding.up.sql
+@@ -0,0 +1,15 @@
++CREATE FUNCTION happain_guard_knowledge_embedding() RETURNS trigger LANGUAGE plpgsql AS $$
++DECLARE active_model text;
++BEGIN
++    PERFORM pg_advisory_xact_lock(hashtextextended('happain-embedding:' || NEW.knowledge_base_id, 0));
++    SELECT embedding_model_id INTO active_model FROM knowledge_bases
++        WHERE id = NEW.knowledge_base_id AND deleted_at IS NULL AND type = 'document';
++    IF FOUND AND COALESCE(NEW.embedding_model_id, '') <> COALESCE(active_model, '') THEN
++        RAISE EXCEPTION 'Knowledge embedding binding changed. Reload the knowledge base and retry.' USING ERRCODE = '40001';
++    END IF;
++    RETURN NEW;
++END;
++$$;
++CREATE TRIGGER happain_knowledge_embedding_guard
++BEFORE INSERT OR UPDATE OF knowledge_base_id, embedding_model_id ON knowledges
++FOR EACH ROW EXECUTE FUNCTION happain_guard_knowledge_embedding();
+diff --git a/migrations/versioned/000138_happain_embedding_binding.down.sql b/migrations/versioned/000138_happain_embedding_binding.down.sql
+new file mode 100644
+--- /dev/null
++++ b/migrations/versioned/000138_happain_embedding_binding.down.sql
+@@ -0,0 +1,2 @@
++DROP TRIGGER happain_knowledge_embedding_guard ON knowledges;
++DROP FUNCTION happain_guard_knowledge_embedding();

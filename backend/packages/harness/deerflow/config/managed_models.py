@@ -165,9 +165,11 @@ def retained_api_key(config: ManagedModel, previous: ManagedModel | None) -> Sec
     return None
 
 
-class ManagedModelStore:
-    def __init__(self):
-        self.path = runtime_home() / "managed-models" / "catalog.enc"
+class EncryptedSettingsFile:
+    """Atomic encrypted runtime settings with a separately persisted key."""
+
+    def __init__(self, path: Path):
+        self.path = path
         self.key_path = self.path.with_name("key")
 
     def _cipher(self, *, create: bool = False):
@@ -183,14 +185,38 @@ class ManagedModelStore:
             read_or_create_secret_file(self.key_path, lambda: Fernet.generate_key().decode("ascii"))
         return Fernet(self.key_path.read_bytes())
 
+    def read(self):
+        return json.loads(self._cipher().decrypt(self.path.read_bytes()))
+
+    def write(self, payload) -> None:
+        self._write(self.path, self._cipher(create=True).encrypt(json.dumps(payload).encode("utf-8")))
+
+    @staticmethod
+    def _write(path: Path, content: bytes) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+                temporary = Path(handle.name)
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+        finally:
+            if temporary is not None:
+                cleanup_failed_atomic_write(temporary)
+
+
+class ManagedModelStore(EncryptedSettingsFile):
+    def __init__(self):
+        super().__init__(runtime_home() / "managed-models" / "catalog.enc")
+
     def list(self) -> list[ManagedModel]:
         if not self.path.exists():
             return []
         try:
-            raw = json.loads(self._cipher().decrypt(self.path.read_bytes()))
-            return [ManagedModel.model_validate(item) for item in raw]
+            return [ManagedModel.model_validate(item) for item in self.read()]
         except Exception:
-            # Never include provider secrets or decrypted validation inputs.
             raise ValueError("Cannot read managed models; check the catalog and encryption key") from None
 
     def save(self, config: ManagedModel, *, expected_revision: str | None, reserved_names: set[str] | None = None, deduplicate: bool = False, expected_source: tuple[str, str] | None = None) -> ManagedModel:
@@ -231,26 +257,8 @@ class ManagedModelStore:
             saved = config.model_copy(update={"api_key": secret, "display_name": display_name, "revision": uuid4().hex})
             records = [saved if item.name == saved.name else item for item in records] if previous else [*records, saved]
             payload = [{**item.model_dump(exclude={"api_key"}), "api_key": item.api_key.get_secret_value() if item.api_key else None} for item in records]
-            cipher = self._cipher(create=True)
-            self._write(self.path, cipher.encrypt(json.dumps(payload).encode("utf-8")))
+            self.write(payload)
             return saved
-
-    @staticmethod
-    def _write(path: Path, content: bytes) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
-                temporary = Path(handle.name)
-                handle.write(content)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, path)
-        finally:
-            if temporary is not None:
-                # Discarding the temporary must not replace the outcome of the
-                # write (or of a failed ``os.replace``) with a cleanup error.
-                cleanup_failed_atomic_write(temporary)
 
 
 def merge_managed_models(config: AppConfig) -> AppConfig:

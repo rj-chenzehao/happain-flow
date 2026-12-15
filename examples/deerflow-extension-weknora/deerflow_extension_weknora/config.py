@@ -60,12 +60,15 @@ class Space(BaseModel):
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    spaces: tuple[Space, ...] = Field(min_length=1, max_length=20)
+    spaces: tuple[Space, ...] = Field(default=(), max_length=20)
+    managed: bool = False
     timeout: float = Field(default=30, gt=0, le=120, allow_inf_nan=False)
     match_count: int = Field(default=8, ge=1, le=100, strict=True)
 
     @model_validator(mode="after")
     def unique_connections(self) -> Settings:
+        if not self.spaces and not self.managed:
+            raise ValueError("A static or page-managed WeKnora connection is required")
         keys = [(str(space.base_url).rstrip("/"), space.tenant_id) for space in self.spaces]
         if len(set(keys)) != len(keys):
             raise ValueError("Configure each endpoint/tenant once, with its explicit access mode")

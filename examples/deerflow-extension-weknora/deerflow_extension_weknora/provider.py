@@ -19,6 +19,7 @@ from deerflow.knowledge import KnowledgeCapabilities, KnowledgeRequestContext, K
 from deerflow.knowledge_scope import execution_scope
 
 from .config import Settings, Space, native_id
+from .managed import ManagedStore, load_state
 
 _MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 _DOCUMENT_CONCURRENCY = 4
@@ -28,6 +29,8 @@ _DOCUMENT_CONCURRENCY = 4
 class _Binding:
     space: Space
     key: str = field(repr=False)
+    rerank: dict[str, str] = field(default_factory=dict)
+    managed: bool = False
 
     def text(self, value: object, limit: int) -> str:
         return value.replace(self.key, "[REDACTED]").strip()[:limit] if isinstance(value, str) else ""
@@ -72,6 +75,7 @@ class WeKnoraProvider:
     def __init__(self, config: dict[str, Any], *, transport: httpx.AsyncBaseTransport | None = None):
         self.settings = Settings.model_validate(config)
         self._transport = transport
+        self.managed_store = ManagedStore() if self.settings.managed else None
 
     def _bindings(self, context: KnowledgeRequestContext) -> list[_Binding]:
         bindings = []
@@ -87,9 +91,27 @@ class WeKnoraProvider:
             if not key or not key.isascii() or any(ord(char) < 33 or ord(char) == 127 for char in key):
                 raise RuntimeError("WeKnora API key environment variable is missing or invalid")
             bindings.append(_Binding(space, key))
-        if not bindings:
-            raise PermissionError("No WeKnora space is bound to this user and executing agent")
         return bindings
+
+    async def _managed_binding(self, context: KnowledgeRequestContext) -> _Binding | None:
+        if not self.managed_store or not context.user_id or getattr(context, "authenticated_user_id", None) != context.user_id:
+            return None
+        state = await load_state(self.managed_store)
+        if not state["connection"]:
+            return None
+        connection = state["connection"]
+        bases = {base: binding for base, binding in state["bases"].items() if binding.get("owner") == context.user_id or binding.get("shared") is True}
+        if not bases:
+            return None
+        space = Space(
+            base_url=connection["base_url"],
+            tenant_id=connection["tenant_id"],
+            api_key_env="WEKNORA_API_KEY",
+            access_mode="authenticated",
+            knowledge_base_ids=tuple(bases),
+        )
+        rerank = {base: state["models"][binding["rerank"]]["remote_id"] for base, binding in bases.items() if binding.get("rerank")}
+        return _Binding(space, connection["retrieve_key"], rerank, managed=True)
 
     async def _request(self, binding: _Binding, method: str, path: str, *, envelope: bool = True, **kwargs: Any) -> dict[str, Any]:
         # Client per request prevents tenant/credential mutation across users and
@@ -130,12 +152,18 @@ class WeKnoraProvider:
 
     async def _datasets(self, context: KnowledgeRequestContext) -> dict[str, _Dataset]:
         result: dict[str, _Dataset] = {}
-        for binding in self._bindings(context):
+        bindings = self._bindings(context)
+        managed = await self._managed_binding(context)
+        if managed:
+            bindings.insert(0, managed)
+        if not bindings:
+            raise PermissionError("No WeKnora space is bound to this user and executing agent")
+        for binding in bindings:
             payload = await self._request(binding, "GET", "/api/v1/knowledge-bases")
             bases = _items(payload["data"])
             allowed = binding.space.knowledge_base_ids
             found = {native_id(base.get("id")) for base in bases}
-            if allowed is not None and not set(allowed) <= found:
+            if not binding.managed and allowed is not None and not set(allowed) <= found:
                 raise PermissionError("A configured WeKnora knowledge base is unavailable")
             for base in bases:
                 base_id = native_id(base.get("id"))
@@ -145,6 +173,8 @@ class WeKnoraProvider:
                 wiki_enabled = isinstance(base_capabilities, dict) and base_capabilities.get("wiki") is True
                 dataset = _Dataset(binding, base_id, binding.text(base.get("name"), 500) or "Unnamed knowledge base", wiki_enabled)
                 if dataset.id in result:
+                    if result[dataset.id].binding.managed:
+                        continue
                     raise RuntimeError("Duplicate WeKnora knowledge base")
                 result[dataset.id] = dataset
                 if len(result) > 100:
@@ -224,6 +254,7 @@ class WeKnoraProvider:
         for dataset_id, ids in filters.items():
             await self._load_documents(datasets[dataset_id], ids, documents)
         hits = []
+        rerank_degraded = False
         for dataset_id in selected:
             if len(hits) >= 100:
                 break
@@ -235,7 +266,16 @@ class WeKnoraProvider:
             # would also widen retrieval through its union semantics.
             if dataset_id in filters:
                 body["knowledge_ids"] = filters[dataset_id]
+            model_id = ds.binding.rerank.get(ds.native_id)
+            if model_id:
+                body["rerank"] = {"model_id": model_id}
             payload = await self._request(ds.binding, "POST", f"/api/v1/knowledge-bases/{ds.native_id}/hybrid-search", json=body)
+            if model_id:
+                meta = payload.get("meta") or {}
+                diagnostics = meta.get("rerank") or {}
+                if diagnostics.get("model_id") != model_id:
+                    raise RuntimeError("WeKnora did not confirm the requested rerank model")
+                rerank_degraded |= diagnostics.get("outcome") in {"no_model", "model_unavailable", "model_error", "disabled"}
             results = _items(payload["data"])
             if len(results) > 100:
                 raise RuntimeError("WeKnora response exceeds the supported result limit")
@@ -265,7 +305,7 @@ class WeKnoraProvider:
                 score = item.get("score")
                 score = score if type(score) in {float, int} and math.isfinite(score) else None
                 hits.append(RetrievalHit(content=text, source=source, score=score))
-        return RetrievalResult(hits=hits)
+        return RetrievalResult(hits=hits, rerank_degraded=rerank_degraded)
 
     async def entries_search(self, query: str, *, context: KnowledgeRequestContext) -> RetrievalResult:
         """Published Wiki search, using the upstream KB-bound read endpoint.

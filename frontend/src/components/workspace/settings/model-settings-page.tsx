@@ -40,6 +40,7 @@ import { isStaticWebsiteOnly } from "@/core/static-mode";
 import { ModelCatalogDialog } from "./model-catalog-dialog";
 import { ModelConnectionFields } from "./model-connection-fields";
 import { SettingsSection } from "./settings-section";
+import { WeKnoraModelPanel } from "./weknora-model-panel";
 
 function modelManagementError(
   error: unknown,
@@ -62,7 +63,7 @@ function modelManagementError(
 
 export function ModelSettingsPage() {
   const { user } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const text = t.settings.models;
   const client = useQueryClient();
   const canManage = user?.system_role === "admin" && !isStaticWebsiteOnly();
@@ -82,6 +83,7 @@ export function ModelSettingsPage() {
   const [pending, setPending] = useState(false);
   const [importing, setImporting] = useState(false);
   const [search, setSearch] = useState("");
+  const [kind, setKind] = useState<"chat" | "embedding" | "rerank">("chat");
   async function refresh() {
     await Promise.all([
       client.invalidateQueries({ queryKey: ["managed-models"] }),
@@ -104,8 +106,34 @@ export function ModelSettingsPage() {
   }
   return (
     <SettingsSection title={text.title} description={text.description}>
+      {canManage && (
+        <div
+          className="flex flex-wrap gap-2"
+          aria-label={locale === "zh-CN" ? "模型类型" : "Model type"}
+        >
+          {(
+            [
+              ["chat", "聊天", "Chat"],
+              ["embedding", "向量", "Embedding"],
+              ["rerank", "重排", "Rerank"],
+            ] as const
+          ).map(([id, chinese, english]) => (
+            <Button
+              key={id}
+              type="button"
+              aria-pressed={id === kind}
+              variant={id === kind ? "default" : "outline"}
+              onClick={() => setKind(id)}
+            >
+              {locale === "zh-CN" ? chinese : english}
+            </Button>
+          ))}
+        </div>
+      )}
       {!canManage ? (
         <p>{text.adminOnly}</p>
+      ) : kind !== "chat" ? (
+        <WeKnoraModelPanel kind={kind} />
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">

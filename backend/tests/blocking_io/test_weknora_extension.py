@@ -41,6 +41,36 @@ async def test_weknora_ssl_setup_is_off_loop(weknora_provider, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_page_managed_weknora_reads_state_off_loop(weknora_provider, tmp_path, monkeypatch):
+    from deerflow_extension_weknora import WeKnoraProvider
+
+    from deerflow.knowledge import KnowledgeRequestContext
+
+    monkeypatch.setenv("DEER_FLOW_HOME", str(tmp_path))
+    provider = await asyncio.to_thread(WeKnoraProvider, {"managed": True})
+    state = await asyncio.to_thread(provider.managed_store.snapshot)
+    state["connection"] = {"base_url": "https://weknora.invalid", "tenant_id": "1", "retrieve_key": "read-key", "manage_key": "manage-key"}
+    state["bases"] = {"kb": {"owner": "alice"}}
+    await asyncio.to_thread(provider.managed_store.commit, state)
+    read = provider.managed_store.snapshot
+
+    def read_state():
+        with pytest.raises(RuntimeError):
+            asyncio.get_running_loop()
+        return read()
+
+    async def send(self, request, **kwargs):
+        assert request.headers["X-API-Key"] == "read-key"
+        return httpx.Response(200, request=request, json={"success": True, "data": [{"id": "kb", "name": "Synthetic"}]})
+
+    monkeypatch.setattr(provider.managed_store, "snapshot", read_state)
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    context = KnowledgeRequestContext("alice", "lead_agent", authenticated_user_id="alice")
+    page = await provider.catalog(context=context, page=1, page_size=20, search="")
+    assert page.items[0].id.startswith("wk1_")
+
+
+@pytest.mark.asyncio
 async def test_lightrag_relation_ssl_setup_is_off_loop(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "examples/deerflow-extension-lightrag"))
     from deerflow_extension_lightrag import LightRAGProvider

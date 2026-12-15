@@ -68,6 +68,7 @@ class RetrievalHit(BaseModel):
 
 class RetrievalResult(BaseModel):
     hits: list[RetrievalHit] = Field(default_factory=list)
+    rerank_degraded: bool = Field(default=False, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def validate_evidence_dependencies(self) -> RetrievalResult:

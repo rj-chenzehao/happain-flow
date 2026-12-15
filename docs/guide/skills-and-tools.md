@@ -164,6 +164,12 @@ or opt into shared read-only access for authenticated users without maintaining
 a user-ID list. Resource authorization remains with WeKnora. Follow the independent
 repository's configuration guide after installing its PyPI package.
 
+  Happain Flow administrators can enable the checkout's page-managed WeKnora
+  extension to configure the connection under **Settings → Knowledge** and
+  register embedding and rerank providers under **Settings → Models**. Defaults
+  apply to new bases created in Happain Flow. See the [page setup and deployment
+  instructions](../../examples/deerflow-extension-weknora/README.md#configure-weknora-from-happain-flow).
+
 The optional [knowledge platform extension](https://github.com/deer-flow/deerflow-extension-knowledge-platform#readme)
 adds connection policies, hierarchical spaces, members and explicit resource sharing.
 Space-routed management retains existing administrator and Provider grants. It is

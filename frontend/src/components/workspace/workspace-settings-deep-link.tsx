@@ -13,6 +13,7 @@ import {
 // section cannot silently stay unreachable from `?settings=` deep links.
 const SETTINGS_SECTIONS: Record<SettingsSection, true> = {
   models: true,
+  knowledge: true,
   users: true,
   account: true,
   appearance: true,

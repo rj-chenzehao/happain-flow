@@ -825,8 +825,15 @@ function ToolCall({
   artifacts?: ArtifactEntry[];
   threadId?: string;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const kind = getToolCallKind(name);
+  const resultArtifact: unknown = resultMessage?.artifact;
+  const rerankDegraded =
+    name === "knowledge_search" &&
+    typeof resultArtifact === "object" &&
+    resultArtifact !== null &&
+    "knowledge_rerank_degraded" in resultArtifact &&
+    resultArtifact.knowledge_rerank_degraded === true;
   const { setOpen, autoOpen, autoSelect, selectedArtifact, select } =
     useArtifacts();
   const browserViewPanel = useMaybeBrowserView();
@@ -842,6 +849,18 @@ function ToolCall({
     ) : (
       fallback
     );
+    if (rerankDegraded) {
+      return (
+        <>
+          {label}
+          <span className="text-muted-foreground ml-2 text-xs" role="status">
+            {locale === "zh-CN"
+              ? "重排不可用，已使用原始召回"
+              : "Rerank unavailable, showing original recall"}
+          </span>
+        </>
+      );
+    }
     if (!failed || (schedulerTool && !tokenDebugStep)) return label;
     return (
       <>

@@ -1,9 +1,9 @@
-# WeKnora read-only knowledge provider
+# WeKnora knowledge provider and settings
 
-An independently installable extension for the phase 3 read-only delivery of
-[#6269](https://github.com/bytedance/deer-flow/issues/6269). It uses the existing
+An independently installable extension for WeKnora retrieval and optional
+administrator-managed model and knowledge-base settings. It uses the existing
 DeerFlow scope selector, generic `knowledge_search`, shared citation validation,
-source budgets, delegation and history rendering. No extra frontend is needed.
+source budgets, delegation and history rendering.
 
 The API mapping is checked against **WeKnora v0.8.3**, commit
 [`3e22822c1d2397be730c458c7539d0eb8c113a24`](https://github.com/Tencent/WeKnora/tree/3e22822c1d2397be730c458c7539d0eb8c113a24).
@@ -15,11 +15,43 @@ for the exact environment, checks and limits.
 
 Use [WeKnora's built-in MCP server](https://github.com/Tencent/WeKnora/blob/3e22822c1d2397be730c458c7539d0eb8c113a24/website-docs/03-features/08-mcp.md)
 when you want to expose WeKnora tools to DeerFlow or another MCP client.
-Choose this read-only extension when you want DeerFlow's native knowledge-base
+Choose this extension when you want DeerFlow's native knowledge-base
 and document scope selector, shared citations, and retrieval evidence preserved
 across delegated tasks and conversation replay.
 
 ## Install and configure
+
+### Configure WeKnora from Happain Flow
+
+For page-managed configuration, install this checkout's extension and set its
+operator-owned plugin config to `managed: true` in `config.yaml` in place of
+`spaces`. Enable the knowledge scope selector and the generic
+`knowledge_search` tool with provider `weknora` as shown below, then restart
+Gateway. This is the one-time deployment step.
+
+1. In **Settings → Knowledge**, enter the WeKnora service URL, tenant ID and
+   two WeKnora API keys. The retrieval key needs catalog, document reads and
+   retrieval. The management key needs model management and knowledge-base
+   management, plus ingest if you import documents through Happain Flow. The
+   retrieval key needs access to new bases you intend to expose here.
+2. In **Settings → Models**, add chat, embedding and rerank models. Each can
+   use its own provider and API key. Embedding and rerank probes run through
+   WeKnora. The embedding model's observed dimension is saved with the model.
+3. In **Settings → Knowledge**, set the defaults, create a base and import a
+   document. Wait until the document is indexed and select the base in chat.
+   Bases start visible to the configuring administrator. Use **Share with
+   signed-in Happain Flow users** to explicitly share a base. An existing
+   WeKnora base can be activated here by saving its retrieval settings.
+
+The Gateway stores the connection, synchronized models and bindings in
+`weknora/settings.enc` and its local encryption key next to it under the runtime
+home. Preserve both files together. Updating defaults affects bases created
+from Happain Flow after the change. A base with documents needs a new base and
+re-import to change its embedding model. Empty document bases can use the
+[upstream embedding binding patch](upstream/README.md). The stock API can apply
+the selected embedding model during base creation.
+
+### Configure a static connection
 
 Requires a host containing phase 2 (#6904), extension-api >=0.2.7, and an indexed
 WeKnora v0.8.3 workspace. From the DeerFlow repository root:

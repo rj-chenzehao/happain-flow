@@ -63,7 +63,10 @@ async def execute_knowledge_search(query: str, runtime: Runtime, *, tool_name: s
             operation=KNOWLEDGE_TOOL_OPERATIONS[tool_name],
             agent_name=_execution_agent_name(context, getattr(runtime, "config", None)),
         )
-        return format_result(result)
+        content, artifact = format_result(result)
+        if result.rerank_degraded:
+            artifact["knowledge_rerank_degraded"] = True
+        return content, artifact
     except PermissionError:
         return "Error: The selected knowledge scope is not accessible.", None
     except Exception as exc:
