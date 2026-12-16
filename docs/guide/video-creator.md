@@ -4,9 +4,9 @@
 
 ## 本机启用
 
-1. 在 Gateway 的 Python 环境安装独立的 `happain-video-creator` 包。从并排的两个本地仓库开发时，可在 Flow 根目录运行 `uv pip install --python backend/.venv/Scripts/python.exe ../happain-video-creator`。
+1. 在 Flow 根目录运行 `uv sync --locked --project backend` 安装 Gateway 依赖。视频工作流随 Gateway 源码提供。
 2. 沿用 WeKnora 的管理员绑定。在 WeKnora 创建私有素材知识库，将它的 ID 填到 `HAPPAIN_VIDEO_WEKNORA_KB`。准备 FFmpeg、ffprobe、Docker 和 Gateway 主机上的 OpenMotion。
-3. 用独立仓库的 `render` 目录构建镜像 `happain-video-renderer:0.1`。必要时设置 `HAPPAIN_VIDEO_DOCKER`。渲染任务使用这个预构建镜像，执行期间关闭容器网络。
+3. 在 Flow 根目录运行 `docker build -t happain-video-renderer:0.1 backend/app/gateway/video/render` 构建渲染镜像。必要时设置 `HAPPAIN_VIDEO_DOCKER`。渲染任务使用这个预构建镜像，执行期间关闭容器网络。
 4. 重启 Gateway。在能力中心打开 OpenMotion 卡片，安装连接并点击「测试连接」。Node 和启动器路径可通过根目录 dotenv 配置。能力中心使用已安装的 Studio 和该启动器所属的本机工作区。
 
 首版适用于单 Gateway 进程，视频入口使用 `HAPPAIN_ASSETS_OWNER_ID` 配置的管理员账号。视频业务库和产物位于 Gateway 数据目录下的 `video_creator`。所配置的 WeKnora 知识库会保存两份文档。一份无损封装 BGM 原件，回放时恢复原始字节，另一份记录节拍、重音和置信度。改动历史或迁移数据时一并保留业务库、产物目录和 WeKnora 文档引用。

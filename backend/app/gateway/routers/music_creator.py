@@ -15,6 +15,7 @@ from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel, Field
 
 from app.gateway.routers.assets import AssetOwner
+from app.gateway.video.audio import analyze as analyze_audio
 from deerflow.mcp.browser_oauth import browser_grant_fingerprint, get_browser_oauth_server, get_call_token, mcp_client_factory
 
 router = APIRouter(prefix="/api/music-creator", tags=["music-creator"])
@@ -69,11 +70,6 @@ async def status(_owner: AssetOwner):
 
 @router.post("/analyze")
 async def analyze(request: Request, _owner: AssetOwner):
-    try:
-        from happain_video_creator.audio import analyze as analyze_audio
-    except ImportError:
-        raise HTTPException(503, "music_analyzer_unavailable") from None
-
     contents = bytearray()
     async for chunk in request.stream():
         if len(contents) + len(chunk) > MAX_REFERENCE_BYTES:

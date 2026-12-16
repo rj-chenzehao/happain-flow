@@ -2,7 +2,6 @@
 
 import asyncio
 import base64
-import importlib.util
 import json
 import logging
 import os
@@ -22,6 +21,9 @@ from app.gateway.authz import authorize_model_use
 from app.gateway.deps import get_current_user_from_request
 from app.gateway.persistent_writes import run_drained_write
 from app.gateway.routers.assets import AssetOwner
+from app.gateway.video.audio import EXTENSIONS, MAX_BYTES
+from app.gateway.video.service import Service
+from app.gateway.video.store import STAGES, Conflict
 from deerflow.config.app_config import get_app_config
 from deerflow.config.paths import get_paths
 from deerflow.utils.assembly_io import run_assembly
@@ -175,10 +177,9 @@ async def _model(task, schema, prompt, payload):
 
 @asynccontextmanager
 async def lifecycle(app):
-    if importlib.util.find_spec("happain_video_creator") is None or not os.getenv("HAPPAIN_VIDEO_WEKNORA_KB"):
+    if not os.getenv("HAPPAIN_VIDEO_WEKNORA_KB"):
         yield
         return
-    from happain_video_creator.service import Service
 
     async def authorize(owner):
         host = getattr(app.state, "agent_runs_host", None)
@@ -240,7 +241,6 @@ async def list_bgm(request: Request, owner: AssetOwner):
 @router.post("/bgm")
 async def upload_bgm(request: Request, owner: AssetOwner):
     service = _service(request)
-    from happain_video_creator.audio import EXTENSIONS, MAX_BYTES
 
     if (size := request.headers.get("content-length", "")).isdigit() and int(size) > MAX_BYTES + 65536:
         raise HTTPException(413, "video_audio_too_large")
@@ -284,7 +284,6 @@ async def projects(request: Request, owner: AssetOwner):
 @router.post("/projects")
 async def create(body: CreateProject, request: Request, owner: AssetOwner):
     service = _service(request)
-    from happain_video_creator.store import Conflict
 
     if not body.theme.strip():
         raise HTTPException(422, "video_theme_required")
@@ -311,8 +310,6 @@ async def _view(request, owner, project):
 
 @router.get("/projects/{project}")
 async def project_detail(project: str, request: Request, owner: AssetOwner):
-    from happain_video_creator.store import STAGES
-
     state = await _view(request, owner, project)
     return {key: state[key] for key in ("id", "theme", "ratio", "seconds", "created", "current")} | {
         "tasks": [
@@ -327,7 +324,6 @@ async def project_detail(project: str, request: Request, owner: AssetOwner):
 @router.post("/projects/{project}/decisions")
 async def decision(project: str, body: Decision, request: Request, owner: AssetOwner):
     service = _service(request)
-    from happain_video_creator.store import Conflict
 
     try:
         task = await run_drained_write("Decide video stage", service.store.decide, (Conflict, KeyError), owner, project, body.request, body.version, body.action, body.target, body.feedback)

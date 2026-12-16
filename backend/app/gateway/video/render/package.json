@@ -1,0 +1,15 @@
+{
+  "name": "happain-video-renderer",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@remotion/bundler": "4.0.550",
+    "@remotion/player": "4.0.550",
+    "@remotion/renderer": "4.0.550",
+    "esbuild": "0.28.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.550",
+    "typescript": "5.9.3"
+  }
+}
