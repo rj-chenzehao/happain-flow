@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -55,6 +56,37 @@ def test_gateway_runtime_commands_never_sync_dependencies() -> None:
     assert "uv run --no-sync uvicorn app.gateway.app:app" in serve
 
 
+def test_lightweight_imports_do_not_load_agent_or_browser_tools() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+
+from deerflow.runtime import user_context, RunContext
+from deerflow.agents.lead_agent import prompt
+from deerflow.community.browser_automation import session
+
+assert 'deerflow.runtime.runs.worker' not in sys.modules
+assert 'deerflow.agents.lead_agent.agent' not in sys.modules
+assert 'deerflow.community.browser_automation.tools' not in sys.modules
+
+from deerflow.runtime.runs.worker import RunContext as WorkerContext
+from deerflow.community.browser_automation import browser_navigate_tool
+from deerflow.community.browser_automation.tools import browser_navigate_tool as tool
+
+assert RunContext is WorkerContext
+assert browser_navigate_tool is tool
+""",
+        ],
+        cwd=REPO_ROOT / "backend",
+        capture_output=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
+
+
 def test_local_frontend_ignores_public_docker_port() -> None:
     """Root PORT config is public Docker ingress, not the local Next.js port."""
     serve = _read("scripts/serve.sh")
@@ -62,6 +94,22 @@ def test_local_frontend_ignores_public_docker_port() -> None:
     assert "env PORT=3000" in serve
     assert 'run_service "Frontend"' in serve
     assert "3000 300" in serve
+
+
+def test_local_gateway_reload_ignores_virtualenv(tmp_path: Path) -> None:
+    pytest.importorskip("watchfiles")
+    from uvicorn import Config
+    from uvicorn.supervisors.watchfilesreload import FileFilter
+
+    assert "--reload-exclude='$REPO_ROOT/backend/.venv'" in _read("scripts/serve.sh")
+    assert '--reload-exclude="$(CURDIR)/.venv"' in _read("backend/Makefile")
+    virtualenv = tmp_path / ".venv"
+    virtualenv.mkdir()
+    config = Config("app.gateway.app:app", reload=True, reload_dirs=[str(tmp_path)], reload_excludes=[str(virtualenv)])
+    file_filter = FileFilter(config)
+
+    assert not file_filter(virtualenv / "Lib" / "site-packages" / "module.py")
+    assert file_filter(tmp_path / "app" / "module.py")
 
 
 def test_production_gateway_has_a_real_readiness_probe() -> None:

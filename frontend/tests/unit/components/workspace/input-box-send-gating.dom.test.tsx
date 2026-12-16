@@ -67,6 +67,7 @@ function renderComposer({
   isWelcomeMode = false,
   locale = DEFAULT_LOCALE,
   latestReply,
+  systemRole = "user",
 }: {
   canCreateRuns?: boolean;
   onSubmit: ComposerSubmit;
@@ -75,6 +76,7 @@ function renderComposer({
   isWelcomeMode?: boolean;
   locale?: Locale;
   latestReply?: string;
+  systemRole?: string;
 }) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -92,7 +94,7 @@ function renderComposer({
           initialUser={{
             id: "user-1",
             email: "user@example.test",
-            system_role: "user",
+            system_role: systemRole,
             needs_setup: false,
             oauth_provider: null,
           }}
@@ -162,6 +164,8 @@ function mockCommandRequests(
   events: string[] = [],
   followup?: string | Promise<string>,
   configReady?: Promise<void>,
+  videoStatus?: () => Response,
+  thesisStatus?: () => Response,
 ) {
   const fetchMock = rs.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -177,6 +181,11 @@ function mockCommandRequests(
         return Response.json({ goal: null, compacted: true });
       }
       if (url.endsWith("/skills")) return Response.json({ skills: [] });
+      if (url.endsWith("/video-creator/status") && videoStatus)
+        return videoStatus();
+      if (url.endsWith("/api/extensions/happain.thesis/status") && thesisStatus)
+        return thesisStatus();
+      if (url.endsWith("/video-creator/bgm")) return Response.json([]);
       if (followup && url.endsWith("/suggestions/config")) {
         if (configReady) await configReady;
         return Response.json({ enabled: true, max_suggestions: 3 });
@@ -194,6 +203,70 @@ function mockCommandRequests(
 
 const UNFINISHED_TEMPLATE_MESSAGE =
   "Replace the suggestion placeholder before sending.";
+
+describe("InputBox video production", () => {
+  it("keeps the entry visible during a service outage and retries on click", async () => {
+    const videoStatus = rs.fn(() => Response.json({ available: true }));
+    videoStatus.mockImplementationOnce(() =>
+      Response.json({ detail: "video_service_unavailable" }, { status: 503 }),
+    );
+    mockCommandRequests([], undefined, undefined, videoStatus);
+    renderComposer({ onSubmit: rs.fn(), systemRole: "admin", locale: "en-US" });
+
+    const entry = await screen.findByRole("button", { name: "Create video" });
+    expect(screen.getByText(/Video service is unavailable/)).toBeTruthy();
+    fireEvent.click(entry);
+    await screen.findByRole("link", { name: "Video projects" });
+
+    fireEvent.click(entry);
+    expect(entry.getAttribute("aria-pressed")).toBe("true");
+    const ratio = screen.getByRole("combobox", { name: "Aspect ratio" });
+    fireEvent.change(ratio, { target: { value: "16:9" } });
+    fireEvent.click(screen.getByRole("button", { name: "Exit video mode" }));
+    expect(entry.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("combobox", { name: "Aspect ratio" })).toBeNull();
+    fireEvent.click(entry);
+    expect(
+      screen.getByRole<HTMLSelectElement>("combobox", { name: "Aspect ratio" })
+        .value,
+    ).toBe("16:9");
+  });
+
+  it("hides the entry when the Gateway denies the account access", async () => {
+    const videoStatus = rs.fn(() => Response.json({}, { status: 403 }));
+    mockCommandRequests([], undefined, undefined, videoStatus);
+    renderComposer({
+      onSubmit: rs.fn(),
+      systemRole: "admin",
+      locale: "en-US",
+    });
+    await waitFor(() => expect(videoStatus).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Create video" })).toBeNull();
+  });
+});
+
+describe("InputBox thesis project entry", () => {
+  it("shows the card when the Gateway enables project creation", async () => {
+    const thesisStatus = rs.fn(() => Response.json({ available: true }));
+    mockCommandRequests([], undefined, undefined, undefined, thesisStatus);
+    renderComposer({ onSubmit: rs.fn(), systemRole: "admin", locale: "en-US" });
+
+    expect(
+      await screen.findByRole("button", { name: "Thesis project development" }),
+    ).toBeTruthy();
+  });
+
+  it("hides the card when the Gateway rejects the account", async () => {
+    const thesisStatus = rs.fn(() => Response.json({}, { status: 403 }));
+    mockCommandRequests([], undefined, undefined, undefined, thesisStatus);
+    renderComposer({ onSubmit: rs.fn(), systemRole: "admin", locale: "en-US" });
+
+    await waitFor(() => expect(thesisStatus).toHaveBeenCalled());
+    expect(
+      screen.queryByRole("button", { name: "Thesis project development" }),
+    ).toBeNull();
+  });
+});
 
 describe("InputBox follow-up suggestions", () => {
   it("requests follow-ups once when config arrives after the reply", async () => {

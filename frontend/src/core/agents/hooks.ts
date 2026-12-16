@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { useFeaturesQuery } from "@/core/features/query";
+
 import {
   createAgent,
   deleteAgent,
-  fetchAgentsApiEnabled,
   getAgent,
   importAgentPackage,
   listAgentToolGroups,
@@ -19,15 +20,11 @@ import {
 import type { CreateAgentRequest, UpdateAgentRequest } from "./types";
 
 export function useAgentsApiEnabled() {
-  const { data, isPending } = useQuery({
-    queryKey: ["features", "agents_api"],
-    queryFn: () => fetchAgentsApiEnabled(),
-    // Re-check on every mount so flipping config.yaml + revisiting the
-    // agents section auto-enables the feature without a rebuild.
-    staleTime: 0,
-    refetchOnMount: true,
-    retry: false,
-  });
+  // Re-check on mount so revisiting Agents picks up config.yaml changes.
+  const { data, isPending } = useFeaturesQuery(
+    (features) => features.agents_api.enabled,
+    { staleTime: 0 },
+  );
 
   // localStorage only exists in the browser, so read the last-known value
   // after mount (not during render). This keeps the first client render equal

@@ -7,7 +7,6 @@ import re
 import time
 from pathlib import Path
 from secrets import compare_digest
-from urllib.parse import quote
 
 import httpx
 from dotenv import dotenv_values
@@ -58,13 +57,6 @@ def _account(config: dict) -> tuple[str, str, str] | None:
     if not all(isinstance(value, str) and value.strip() for value in (username, email, password)):
         return None
     return username.strip(), email.strip().casefold(), password
-
-
-def configured() -> bool:
-    try:
-        return _account(_read_config()) is not None
-    except (OSError, ValueError):
-        return False
 
 
 def _read_login_state() -> tuple[dict, tuple[str, str, str] | None]:
@@ -128,7 +120,7 @@ class WeKnoraBridge:
             raise HTTPException(503, "weknora_login_rejected")
         return _read_tokens(payload, "token")
 
-    async def token(self, user_id: str, *, rejected: str | None = None, force_refresh: bool = False) -> str:
+    async def token(self, user_id: str, *, force_refresh: bool = False) -> str:
         async with self._lock:
             try:
                 config, account = await run_file_io(_read_login_state)
@@ -137,7 +129,7 @@ class WeKnoraBridge:
                 identity = (user_id, *account)
                 current = self._session if identity == self._configuration else None
                 # Concurrent 401s can reuse a replacement already issued by another request.
-                if current and current[0] != rejected and time.monotonic() - self._last_issued < (3 if force_refresh else 240):
+                if current and time.monotonic() - self._last_issued < (3 if force_refresh else 240):
                     return current[0]
                 if current is None:
                     current = await run_file_io(_stored_tokens, config, account)
@@ -162,34 +154,6 @@ class WeKnoraBridge:
                 return tokens[0]
             except (CredentialsKeyError, httpx.HTTPError, OSError, ValueError, TypeError, AttributeError, KeyError):
                 raise HTTPException(502, "weknora_session_unavailable") from None
-
-    async def _read(self, user_id: str, endpoint: str):
-        token = await self.token(user_id)
-        async with client(timeout=12) as remote:
-            response = await remote.get(endpoint, headers={"Authorization": f"Bearer {token}"})
-            if response.status_code == 401:
-                token = await self.token(user_id, rejected=token)
-                response = await remote.get(endpoint, headers={"Authorization": f"Bearer {token}"})
-            if response.status_code == 404:
-                raise HTTPException(404, "weknora_document_missing")
-            response.raise_for_status()
-            return response.json()["data"]
-
-    async def get_bases(self, user_id: str):
-        try:
-            data = await self._read(user_id, "/api/v1/knowledge-bases")
-            if not isinstance(data, list):
-                raise ValueError("Invalid knowledge base list")
-            return [{"id": row["id"], "name": row["name"], "type": row.get("type", "document")} for row in data]
-        except (httpx.HTTPError, ValueError, AttributeError, TypeError, KeyError) as exc:
-            raise HTTPException(502, "weknora_catalog_unavailable") from exc
-
-    async def get_document(self, user_id: str, document_id: str):
-        try:
-            data = await self._read(user_id, "/api/v1/knowledge/" + quote(document_id, safe=""))
-            return {"document_id": data["id"], "state": data["parse_status"]}
-        except (httpx.HTTPError, ValueError, AttributeError, TypeError, KeyError) as exc:
-            raise HTTPException(502, "weknora_document_unavailable") from exc
 
 
 bridge = WeKnoraBridge()

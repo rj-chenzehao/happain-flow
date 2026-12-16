@@ -6,7 +6,10 @@ import { getBackendBaseURL } from "@/core/config";
 
 import type { InstallationList, PluginManifest } from "./types";
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function capabilityRequest<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
   const response = await fetch(
     `${getBackendBaseURL()}/api/capabilities/${path}`,
     init,
@@ -26,7 +29,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export function useCapabilityCatalog() {
   return useQuery({
     queryKey: ["capabilities", "catalog"],
-    queryFn: () => request<PluginManifest[]>("catalog"),
+    queryFn: () => capabilityRequest<PluginManifest[]>("catalog"),
     staleTime: 60_000,
   });
 }
@@ -41,11 +44,12 @@ export function useInstallCapability() {
       plugin_id: string;
       name: string;
       configuration: Record<string, unknown>;
+      scope?: "deployment" | "user";
     }) =>
-      request<InstallationList>("installations", {
+      capabilityRequest<InstallationList>("installations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, scope: "user" }),
+        body: JSON.stringify({ scope: "user", ...body }),
       }),
     onSuccess: async () => {
       await Promise.all([
@@ -61,7 +65,7 @@ export function installationQuery(adapter: string, userId?: string) {
   return {
     queryKey: ["capabilities", "installations", adapter, userId],
     queryFn: () =>
-      request<InstallationList>(
+      capabilityRequest<InstallationList>(
         `installations/${encodeURIComponent(adapter)}?scope=all`,
       ),
   };

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { SetupStatusResponse } from "./setup";
+
 // ── User schema (single source of truth) ──────────────────────────
 
 export const userSchema = z.object({
@@ -38,8 +40,8 @@ export type User = Omit<z.infer<typeof userSchema>, "oauth_provider"> & {
 export type AuthResult =
   | { tag: "authenticated"; user: User }
   | { tag: "needs_setup"; user: User }
-  | { tag: "system_setup_required" }
-  | { tag: "unauthenticated" }
+  | { tag: "system_setup_required"; setupStatus?: SetupStatusResponse }
+  | { tag: "unauthenticated"; setupStatus?: SetupStatusResponse }
   | { tag: "account_disabled" }
   | { tag: "gateway_unavailable" }
   | { tag: "config_error"; message: string };

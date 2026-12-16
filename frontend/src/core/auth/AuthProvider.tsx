@@ -15,6 +15,7 @@ import { useArtifactDraftOwner } from "@/core/artifacts/draft-context";
 import { isStaticWebsiteOnly } from "../static-mode";
 
 import { AuthQueryScopeContext } from "./query-scope";
+import type { SetupStatusResponse } from "./setup";
 import {
   ACCOUNT_DISABLED_LOGIN_URL,
   type User,
@@ -48,10 +49,14 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
  * generic invalid-credentials message (#4063 gap 3).
  */
 export const AuthDisabledContext = createContext(false);
+export const InitialSetupStatusContext =
+  createContext<SetupStatusResponse | null>(null);
 
 interface AuthProviderProps {
   children: ReactNode;
   initialUser: User | null;
+  initialSetupStatus?: SetupStatusResponse | null;
+  initialAccountDisabled?: boolean;
   /** The Gateway could not determine authentication; null is not a confirmed logout. */
   initialAuthUnknown?: boolean;
 }
@@ -67,6 +72,8 @@ interface AuthProviderProps {
 export function AuthProvider({
   children,
   initialUser,
+  initialSetupStatus = null,
+  initialAccountDisabled = false,
   initialAuthUnknown = false,
 }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(initialUser);
@@ -261,7 +268,11 @@ export function AuthProvider({
   return (
     <AuthContext.Provider value={value}>
       <AuthQueryScopeContext.Provider value={authQueryScope}>
-        {children}
+        <InitialSetupStatusContext.Provider value={initialSetupStatus}>
+          <AuthDisabledContext.Provider value={initialAccountDisabled}>
+            {children}
+          </AuthDisabledContext.Provider>
+        </InitialSetupStatusContext.Provider>
       </AuthQueryScopeContext.Provider>
     </AuthContext.Provider>
   );

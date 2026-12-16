@@ -352,6 +352,7 @@ class McpUserOAuthConfig(BaseModel):
     issuer: str
     redirect_uri: str
     scope: str | None = None
+    proxy_url: str | None = None
     allow_private_addresses: bool = False
     grant_revision: str = Field(default="1", min_length=1)
 
@@ -359,6 +360,24 @@ class McpUserOAuthConfig(BaseModel):
     @classmethod
     def _validate_oauth_urls(cls, value: str, info: ValidationInfo) -> str:
         return _browser_oauth_url(value, issuer=info.field_name == "issuer", callback=info.field_name == "redirect_uri")
+
+    @field_validator("proxy_url")
+    @classmethod
+    def _validate_proxy_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parts = urlsplit(value)
+        if (
+            parts.scheme != "http"
+            or parts.hostname not in {"127.0.0.1", "::1"}
+            or not parts.port
+            or parts.username is not None
+            or parts.path not in {"", "/"}
+            or any(character in value for character in "?#\\")
+            or any(character.isspace() for character in value)
+        ):
+            raise ValueError("MCP browser OAuth proxy must be an HTTP URL with a loopback IP and port")
+        return value
 
 
 class McpServerConfig(BaseModel):
@@ -387,6 +406,7 @@ class McpServerConfig(BaseModel):
         description="Per-request credential injection (for sse or http type): map HTTP header names to keys of the run request's config.context.secrets",
     )
     description: str = Field(default="", description="Human-readable description of what this MCP server provides")
+    operator_only_tools: bool = Field(default=False, description="Hide native tools from automatic Agent discovery")
     routing: McpRoutingConfig = Field(default_factory=McpRoutingConfig, description="Soft routing hints for tools from this MCP server")
     tools: dict[str, McpToolOverride] = Field(default_factory=dict, description="Per-original-tool MCP configuration overrides")
     tool_name_prefix: bool = Field(
@@ -795,7 +815,11 @@ class ExtensionsConfig(BaseModel):
 
     def get_discoverable_mcp_servers(self) -> dict[str, McpServerConfig]:
         """Return servers that can be discovered without a user's browser grant."""
-        return {name: server for name, server in self.get_enabled_mcp_servers().items() if not server.uses_browser_oauth}
+        return {
+            name: server
+            for name, server in self.get_enabled_mcp_servers().items()
+            if not server.uses_browser_oauth and not server.operator_only_tools
+        }
 
     def is_skill_enabled(self, skill_name: str, skill_category: str) -> bool:
         """Check if a skill is enabled.

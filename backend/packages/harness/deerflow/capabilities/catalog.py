@@ -1,7 +1,9 @@
 """Validated manifests, independent from HTTP, account policy and UI components."""
 
 import json
+from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -41,11 +43,31 @@ class PluginManifest(BaseModel):
         return value
 
 
-def load_catalog(path: Path | None = None) -> list[PluginManifest]:
-    """An operator may supply another manifest file; never load executable code."""
-    source = path or Path(__file__).with_name("builtin.json")
+_BUILTIN_CATALOG = Path(__file__).with_name("builtin.json")
+_BUILTIN_CATALOG_LOCK = Lock()
+
+
+def _read_catalog(source: Path) -> list[PluginManifest]:
     items = [PluginManifest.model_validate(item) for item in json.loads(source.read_text(encoding="utf-8"))]
     ids = [item.id for item in items]
     if len(ids) != len(set(ids)):
         raise ValueError("Duplicate plugin identifiers in catalog")
     return items
+
+
+@lru_cache(maxsize=1)
+def _read_builtin_revision(mtime_ns: int, size: int) -> list[PluginManifest]:
+    return _read_catalog(_BUILTIN_CATALOG)
+
+
+def load_catalog(path: Path | None = None) -> list[PluginManifest]:
+    """An operator may supply another manifest file; never load executable code."""
+    if path is not None:
+        return _read_catalog(path)
+
+    # Hold the lock across version selection and cache population to coalesce
+    # concurrent reads of a new revision.
+    with _BUILTIN_CATALOG_LOCK:
+        version = _BUILTIN_CATALOG.stat()
+        items = _read_builtin_revision(version.st_mtime_ns, version.st_size)
+    return [item.model_copy(deep=True) for item in items]

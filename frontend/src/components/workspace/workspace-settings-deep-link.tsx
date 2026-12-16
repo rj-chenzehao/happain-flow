@@ -3,11 +3,8 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-import {
-  openSettingsDialog,
-  type SettingsSection,
-  useSettingsDialog,
-} from "./settings";
+import type { SettingsSection } from "./settings/settings-dialog";
+import { openSettingsDialog, useSettingsDialog } from "./settings/settings-dialog-store";
 
 // Record form: the compiler enforces one entry per SettingsSection, so a new
 // section cannot silently stay unreachable from `?settings=` deep links.

@@ -1,5 +1,24 @@
 [
   {
+    "id": "openmotion",
+    "name": { "en-US": "OpenMotion", "zh-CN": "OpenMotion" },
+    "description": {
+      "en-US": "Create editable storyboards and motion styles for video projects.",
+      "zh-CN": "为视频项目制作可编辑分镜和动效风格。"
+    },
+    "setup": {
+      "en-US": "Uses the OpenMotion launcher configured on the Gateway host.",
+      "zh-CN": "使用 Gateway 主机上配置的 OpenMotion 启动器。"
+    },
+    "category": "office",
+    "kind": "mcp",
+    "adapter": "openmotion",
+    "version": "1",
+    "source": "https://github.com/nexu-io/openmotion",
+    "auth_methods": ["none"],
+    "contributions": ["tools"]
+  },
+  {
     "id": "lark",
     "category": "office",
     "name": { "en-US": "Lark / Feishu", "zh-CN": "飞书 / Lark" },

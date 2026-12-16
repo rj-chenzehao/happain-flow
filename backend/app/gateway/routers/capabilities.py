@@ -6,6 +6,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.gateway import openmotion
 from app.gateway.capabilities import AdapterContext, InstallationList, list_installations, registry
 from app.gateway.deps import get_config, get_current_user_from_request, require_admin_user
 from deerflow.capabilities.catalog import PluginManifest, load_catalog
@@ -49,3 +50,11 @@ async def install(body: InstallRequest, request: Request, config: AppConfig = De
     context = AdapterContext(request, config, user_id, body.scope)
     await registry.get(manifest.adapter).install(context, manifest, body.name, body.configuration)
     return await list_installations(manifest.adapter, request, config, body.scope)
+
+
+@router.post("/openmotion/{key}/test")
+async def test_openmotion(key: str, request: Request) -> dict:
+    await require_admin_user(request, detail="Admin privileges required to test OpenMotion.")
+    data = await openmotion.invoke(key, get_effective_user_id(), "openmotion-connection-test", "openmotion_get_project", {}, verify=True)
+    openmotion.workspace_id(data)
+    return {"connected": True}

@@ -725,6 +725,7 @@ export interface Translations {
     agents: string;
     scheduledTasks: string;
     assets: string;
+    adminCenter: string;
     featureDisabledTooltip: string;
     channels: string;
     more: string;

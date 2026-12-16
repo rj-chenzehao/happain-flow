@@ -7,6 +7,7 @@ import {
   MessageSquarePlus,
   MessagesSquare,
   SearchIcon,
+  Settings2Icon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -158,5 +159,21 @@ export const NAV_ITEMS: readonly NavItemDefinition[] = [
         pathname.startsWith("/workspace/assets/"),
     },
     isEnabled: (ctx) => ctx.assetsEnabled,
+  },
+  {
+    key: "admin-center",
+    configurable: true,
+    defaultGroup: "primary",
+    order: 70,
+    label: (t) => t.sidebar.adminCenter,
+    icon: Settings2Icon,
+    target: {
+      kind: "link",
+      href: "/workspace/admin-center",
+      matches: (pathname) =>
+        pathname === "/workspace/admin-center" ||
+        pathname.startsWith("/workspace/admin-center/"),
+    },
+    isEnabled: (ctx) => !!ctx.thesisAdminEnabled && !ctx.staticMode,
   },
 ];

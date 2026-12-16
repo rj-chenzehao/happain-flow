@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import Protocol
-
-from langchain_core.tools import BaseTool
+from typing import TYPE_CHECKING, Protocol
 
 from deerflow.authz.provider import AuthorizationProvider, Principal
+
+if TYPE_CHECKING:
+    from langchain_core.tools import BaseTool
 
 logger = logging.getLogger(__name__)
 

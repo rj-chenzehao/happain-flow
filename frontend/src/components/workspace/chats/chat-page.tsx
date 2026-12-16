@@ -8,8 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { type PromptInputMessage } from "@/components/ai-elements/prompt-input";
-import { ArtifactTrigger } from "@/components/workspace/artifacts";
-import { BrowserTrigger } from "@/components/workspace/browser-view";
+import { ArtifactTrigger } from "@/components/workspace/artifacts/artifact-trigger";
+import { BrowserTrigger } from "@/components/workspace/browser-view/browser-trigger";
 import { ContextUsageBadge } from "@/components/workspace/context-usage-badge";
 import { ThreadWorkersTrigger } from "@/components/workspace/coordination/session-relations-card";
 import { WorkerAuthorizationAlert } from "@/components/workspace/coordination/worker-authorization-alert";
@@ -1012,7 +1012,7 @@ export default function ChatPage() {
                   className={cn(
                     "relative w-full",
                     isWelcomeMode &&
-                      "-translate-y-[calc(50vh-48px)] sm:-translate-y-[calc(50vh-96px)]",
+                      "-translate-y-[calc(50vh-48px)] sm:-translate-y-[calc(50vh-96px)] has-[[data-video-fields]]:max-h-[calc(100dvh-5rem)] has-[[data-video-fields]]:-translate-y-3 has-[[data-video-fields]]:overflow-y-auto sm:has-[[data-video-fields]]:-translate-y-[max(1rem,calc(50dvh-20rem))]",
                     isWelcomeMode
                       ? "max-w-(--container-width-sm)"
                       : "max-w-(--container-width-md)",

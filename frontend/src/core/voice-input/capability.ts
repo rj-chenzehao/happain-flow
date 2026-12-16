@@ -1,23 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
-
-import { fetchFeatures } from "@/core/features/api";
+import { useFeaturesQuery } from "@/core/features/query";
 import { isStaticWebsiteOnly } from "@/core/static-mode";
 
-export function useVoiceInputCapability(
-  viewerId: string | undefined,
-  enabled: boolean,
-) {
+export function useVoiceInputCapability(enabled: boolean) {
   const available = enabled && !isStaticWebsiteOnly();
-  const query = useQuery({
-    queryKey: ["features", "voice_input", viewerId],
-    queryFn: ({ signal }) => fetchFeatures(signal),
-    enabled: available,
-    staleTime: 0,
-    retry: false,
-    refetchOnMount: true,
-  });
-  const feature =
-    available && query.isSuccess ? query.data?.voice_input : undefined;
+  const { data, isSuccess } = useFeaturesQuery(
+    (features) => features.voice_input,
+    { enabled: available },
+  );
+  const feature = available && isSuccess ? data : undefined;
   if (
     feature?.enabled !== true ||
     !Number.isInteger(feature.max_audio_bytes) ||

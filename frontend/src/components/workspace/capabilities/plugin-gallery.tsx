@@ -126,11 +126,15 @@ export function PluginGallery({ query }: { query: string }) {
       (plugin) =>
         canManage ||
         !installations.some(
-          (item) => item.adapter === "mcp" && item.plugin_id === plugin.id,
+          (item) =>
+            item.adapter === "mcp" &&
+            item.plugin_id === plugin.id &&
+            plugin.adapter !== "openmotion",
         ),
     )
     .forEach((plugin) => {
-      const isPlatform = plugin.adapter === "guide";
+      const isPlatform =
+        plugin.adapter === "guide" || plugin.adapter === "openmotion";
       const status = installations.find(
         (item) =>
           item.plugin_id === plugin.id &&
@@ -180,7 +184,10 @@ export function PluginGallery({ query }: { query: string }) {
   // Non-admins receive only the sanitized deployment installation projection.
   for (const item of installations.filter(
     (item) =>
-      !canManagePlatform && item.adapter === "mcp" && item.scope !== "user",
+      !canManagePlatform &&
+      item.adapter === "mcp" &&
+      item.scope !== "user" &&
+      item.plugin_id !== "openmotion",
   )) {
     const manifest = definitions.find((plugin) => plugin.id === item.plugin_id);
     platformCatalog.push({
@@ -275,7 +282,13 @@ export function PluginGallery({ query }: { query: string }) {
             key={user.id}
             userId={user.id}
             query={query}
-            callbackFailed={params.get("mcp_oauth") === "failed"}
+            callbackStatus={
+              params.get("mcp_oauth") === "connected"
+                ? "connected"
+                : params.get("mcp_oauth") === "failed"
+                  ? "failed"
+                  : null
+            }
           />
         )}
         {canManagePlatform ? (
@@ -367,7 +380,7 @@ export function PluginGallery({ query }: { query: string }) {
                   onSaved={close}
                   canManage={
                     canManage &&
-                    (selected.adapter !== "lark" ||
+                    (!["lark", "openmotion"].includes(selected.adapter) ||
                       user?.system_role === "admin")
                   }
                 />

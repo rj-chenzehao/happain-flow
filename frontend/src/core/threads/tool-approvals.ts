@@ -1,10 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
-import { useContext } from "react";
-
 import { fetch } from "@/core/api/fetcher";
-import { AuthQueryScopeContext } from "@/core/auth/query-scope";
 import { getBackendBaseURL } from "@/core/config";
-import { fetchFeatures } from "@/core/features/api";
+import { useFeaturesQuery } from "@/core/features/query";
 import {
   extractHitlApprovalRequests,
   type HitlApprovalRequest,
@@ -14,12 +10,8 @@ import {
 export type ApprovalMode = "ask" | "auto" | "full";
 
 export function useToolApprovalFeature(enabled = true) {
-  const account = useContext(AuthQueryScopeContext);
-  return useQuery({
-    queryKey: ["features", "tool_approval", account],
-    queryFn: async () => (await fetchFeatures()).tool_approval ?? null,
+  return useFeaturesQuery((features) => features.tool_approval ?? null, {
     enabled,
-    retry: false,
     staleTime: 60_000,
   });
 }

@@ -95,7 +95,7 @@ done
 # ── Stop helper ──────────────────────────────────────────────────────────────
 
 # Every deer-flow worktree (the main checkout + each linked worktree) hardcodes
-# the same dev ports (8001/3000/2026), so a service started from ANY of them
+# the same dev ports (8001/3000/2026/2027), so a service started from ANY of them
 # must be reclaimable from here — otherwise `make stop`/`make dev` in this
 # worktree can neither kill nor take over a port held by a sibling worktree.
 # DEERFLOW_ROOTS is that set of roots; processes living outside all of them
@@ -140,7 +140,7 @@ _is_deerflow_pid() {
 # (or starting, which stops first) isn't silently killing someone else's run.
 _report_reclaimed_ports() {
     local port pid files root owner
-    for port in 8001 3000 2026; do
+    for port in 8001 3000 2026 2027; do
         for pid in $(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null); do
             _is_deerflow_pid "$pid" || continue
             files=$(lsof -b -w -p "$pid" 2>/dev/null)
@@ -197,6 +197,10 @@ _kill_repo_port() {
 _is_port_listening() {
     local port=$1
 
+    if [ -n "$(_windows_listening_pids "$port")" ]; then
+        return 0
+    fi
+
     if command -v lsof >/dev/null 2>&1; then
         if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
             return 0
@@ -215,6 +219,37 @@ _is_port_listening() {
         fi
     fi
 
+    return 1
+}
+
+_windows_listening_pids() {
+    if command -v powershell.exe >/dev/null 2>&1; then
+        WAIT_FOR_PORT_PORT="$1" powershell.exe -NoProfile -ExecutionPolicy Bypass -Command '$ErrorActionPreference="SilentlyContinue"; Get-NetTCPConnection -LocalPort ([int]$env:WAIT_FOR_PORT_PORT) -State Listen | Select-Object -ExpandProperty OwningProcess -Unique' 2>/dev/null | tr -d '\r' || true
+    fi
+}
+
+_stop_windows_services() {
+    local args=()
+    if [ "${1:-}" = "force" ]; then args=(-ForcePorts); fi
+    if command -v powershell.exe >/dev/null 2>&1; then
+        printf '%s\n' "$DEERFLOW_ROOTS" | powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./scripts/stop-windows-services.ps1 "${args[@]}"
+    fi
+}
+
+_check_service_port() {
+    local name=$1 port=$2 pids
+    if ! _is_port_listening "$port"; then
+        return 0
+    fi
+    pids="$(_windows_listening_pids "$port")"
+    if [ -z "$pids" ] && command -v lsof >/dev/null 2>&1; then
+        pids=$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null || true)
+    fi
+    echo "✗ $name cannot start because port $port is already in use."
+    if [ -n "$pids" ]; then
+        echo "  Listening PID(s): $(echo "$pids" | paste -sd, -)"
+    fi
+    echo "  If it belongs to this worktree, run 'make stop'; otherwise free the port manually."
     return 1
 }
 
@@ -281,6 +316,7 @@ stop_all() {
     nginx -c "$REPO_ROOT/docker/nginx/nginx.local.conf" -p "$REPO_ROOT" -s quit 2>/dev/null || true
     sleep 1
     _kill_repo_nginx
+    _stop_windows_services "${1:-}" || return 1
     # Force-kill any survivors still holding the service ports. 2026 is included
     # so a lingering nginx (or any deer-flow process) that _kill_repo_nginx did
     # not match by name still gets reclaimed — otherwise `make dev` fails its
@@ -288,6 +324,7 @@ stop_all() {
     _kill_repo_port 8001
     _kill_repo_port 3000
     _kill_repo_port 2026
+    _kill_repo_port 2027
     bash ./scripts/cleanup-containers.sh deer-flow-sandbox 2>/dev/null || true
     echo "✓ All services stopped"
 }
@@ -318,7 +355,7 @@ fi
 
 if [ "$ACTION" = "stop" ]; then
     stop_all
-    exit 0
+    exit $?
 fi
 
 # The Gateway starts in backend/. Check an explicit selector there, and use
@@ -339,7 +376,7 @@ fi
 
 ALREADY_STOPPED=false
 if [ "$ACTION" = "restart" ]; then
-    stop_all
+    stop_all force || exit 1
     sleep 1
     ALREADY_STOPPED=true
 fi
@@ -401,7 +438,7 @@ export DEER_FLOW_HOME
 
 # Extra flags for uvicorn
 if $DEV_MODE && ! $DAEMON_MODE; then
-    GATEWAY_EXTRA_FLAGS="--reload --reload-include='*.yaml' --reload-include='.env' --reload-exclude='*.pyc' --reload-exclude='__pycache__' --reload-exclude='$REPO_ROOT/backend/sandbox' --reload-exclude='$DEER_FLOW_HOME' --reload-exclude='$BACKEND_RUNTIME_HOME'"
+    GATEWAY_EXTRA_FLAGS="--reload --reload-include='*.yaml' --reload-include='.env' --reload-exclude='*.pyc' --reload-exclude='__pycache__' --reload-exclude='$REPO_ROOT/backend/sandbox' --reload-exclude='$DEER_FLOW_HOME' --reload-exclude='$BACKEND_RUNTIME_HOME' --reload-exclude='$REPO_ROOT/backend/.venv' --reload-exclude='.venv'"
 else
     GATEWAY_EXTRA_FLAGS=""
 fi
@@ -409,9 +446,14 @@ fi
 # ── Stop existing services (skip if restart already did it) ──────────────────
 
 if ! $ALREADY_STOPPED; then
-    stop_all
+    stop_all force || exit 1
     sleep 1
 fi
+
+_check_service_port Gateway 8001 || exit 1
+_check_service_port Frontend 3000 || exit 1
+_check_service_port Nginx 2026 || exit 1
+_check_service_port "Nginx asset proxy" 2027 || exit 1
 
 CONFIG_UPGRADED=false
 # A successful early upgrade lets extras detection use the upgraded config.
@@ -458,6 +500,7 @@ _detect_uv_extras() {
 UV_EXTRAS_FLAGS="$(_detect_uv_extras)"
 
 if ! $SKIP_INSTALL; then
+    sync_started=$SECONDS
     echo "Syncing dependencies..."
     if [ -n "$UV_EXTRAS_FLAGS" ]; then
         echo "  • uv extras: $UV_EXTRAS_FLAGS"
@@ -467,7 +510,7 @@ if ! $SKIP_INSTALL; then
     # Intentionally unquoted to splat multiple `--extra X` pairs.
     (cd backend && uv sync --locked --quiet --all-packages $UV_EXTRAS_FLAGS) || { echo "✗ Backend dependency install failed"; exit 1; }
     (cd frontend && "$DEERFLOW_PNPM_PYTHON" "$DEERFLOW_PNPM_RUNNER" install --silent) || { echo "✗ Frontend dependency install failed"; exit 1; }
-    echo "✓ Dependencies synced"
+    echo "✓ Dependencies synced ($((SECONDS - sync_started))s)"
 else
     echo "⏩ Skipping dependency install (--skip-install)"
 fi
@@ -524,12 +567,9 @@ trap 'cleanup 143' TERM
 # In daemon mode, wraps with nohup. Waits for port to be ready.
 run_service() {
     local name="$1" cmd="$2" port="$3" timeout="$4"
+    local started=$SECONDS ready
 
-    if _is_port_listening "$port"; then
-        echo "✗ $name cannot start because port $port is already in use."
-        echo "  If it belongs to this worktree, run 'make stop'; otherwise free the port manually."
-        cleanup 1
-    fi
+    _check_service_port "$name" "$port" || cleanup 1
 
     echo "Starting $name..."
     if $DAEMON_MODE; then
@@ -541,7 +581,12 @@ run_service() {
         sh -c "$cmd" &
     fi
 
-    bash ./scripts/wait-for-port.sh "$port" "$timeout" "$name" || {
+    if [ "$name" = "Gateway" ]; then
+        "$DEERFLOW_PNPM_PYTHON" ./scripts/wait-for-gateway.py "$port" "$timeout" && ready=true || ready=false
+    else
+        bash ./scripts/wait-for-port.sh "$port" "$timeout" "$name" && ready=true || ready=false
+    fi
+    if ! $ready; then
         local logfile="logs/$(echo "$name" | tr '[:upper:]' '[:lower:]' | tr ' ' '-').log"
         echo "✗ $name failed to start."
         [ -f "$logfile" ] && tail -20 "$logfile"
@@ -550,8 +595,8 @@ run_service() {
             echo "  increase DEER_FLOW_GATEWAY_STARTUP_TIMEOUT (seconds; current: $GATEWAY_STARTUP_TIMEOUT)."
         fi
         cleanup 1
-    }
-    echo "✓ $name started on localhost:$port"
+    fi
+    echo "✓ $name started on localhost:$port ($((SECONDS - started))s)"
 }
 
 # ── Start services ───────────────────────────────────────────────────────────

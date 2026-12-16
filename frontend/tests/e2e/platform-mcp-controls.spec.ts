@@ -4,9 +4,11 @@ import { mockLangGraphAPI } from "./utils/mock-api";
 
 async function mockConnections(page: Page) {
   mockLangGraphAPI(page);
+  const context = page.context();
   const state = { platform: false, personal: false, role: "admin" };
   const writes: { scope: string; body: unknown }[] = [];
-  await page.route("**/api/v1/auth/me", (route) =>
+  await page.unroute("**/api/v1/auth/me");
+  await context.route("**/api/v1/auth/me", (route) =>
     route.fulfill({
       json: {
         id: state.role,
@@ -16,29 +18,31 @@ async function mockConnections(page: Page) {
       },
     }),
   );
-  await page.route("**/api/mcp/user-oauth", (route) =>
+  await context.route("**/api/mcp/user-oauth", (route) =>
     route.fulfill({ json: { connections: [] } }),
   );
-  await page.route("**/api/capabilities/installations/mcp?scope=all", (route) =>
-    route.fulfill({
-      json: {
-        can_manage: state.role === "admin",
-        items: [
-          {
-            id: "shared-github",
-            plugin_id: null,
-            adapter: "mcp",
-            name: "github",
-            reference: "github",
-            description: "Shared repository tools",
-            installed: true,
-            enabled: state.platform,
-            scope: "deployment",
-            auth_status: "configured",
-          },
-        ],
-      },
-    }),
+  await context.route(
+    "**/api/capabilities/installations/mcp?scope=all",
+    (route) =>
+      route.fulfill({
+        json: {
+          can_manage: state.role === "admin",
+          items: [
+            {
+              id: "shared-github",
+              plugin_id: null,
+              adapter: "mcp",
+              name: "github",
+              reference: "github",
+              description: "Shared repository tools",
+              installed: true,
+              enabled: state.platform,
+              scope: "deployment",
+              auth_status: "configured",
+            },
+          ],
+        },
+      }),
   );
   for (const [scope, endpoint] of [
     ["platform", "/api/mcp/config"],
@@ -147,7 +151,7 @@ test("a member connects and disconnects their own MCP account from Capability Ce
     { server_key: "retired", display_name: "Retired tools", status: "removed" },
   ];
   const calls: string[] = [];
-  await page.route("**/api/mcp/user-oauth", (route) =>
+  await page.context().route("**/api/mcp/user-oauth", (route) =>
     route.fulfill({
       json: {
         connections: [
@@ -168,18 +172,20 @@ test("a member connects and disconnects their own MCP account from Capability Ce
       json: { authorization_url: "https://provider.example.test/authorize" },
     });
   });
-  await page.route("https://provider.example.test/authorize", (route) => {
-    status = "connected";
-    return route.fulfill({
-      status: 303,
-      headers: {
-        location: new URL(
-          "/workspace/capabilities?tab=plugins&mcp_oauth=connected#my-mcp-connections",
-          page.url(),
-        ).href,
-      },
+  await page
+    .context()
+    .route("https://provider.example.test/authorize", (route) => {
+      status = "connected";
+      return route.fulfill({
+        status: 303,
+        headers: {
+          location: new URL(
+            "/workspace/capabilities?tab=plugins&mcp_oauth=connected#my-mcp-connections",
+            page.url(),
+          ).href,
+        },
+      });
     });
-  });
   await page.route("**/api/mcp/user-oauth/retired", (route) => {
     expect(route.request().method()).toBe("DELETE");
     retired = [];
@@ -199,9 +205,15 @@ test("a member connects and disconnects their own MCP account from Capability Ce
   await expect(
     mine.getByRole("button", { name: /Unavailable tools/ }),
   ).toHaveCount(0);
+  const originalUrl = page.url();
+  const popupPromise = page.waitForEvent("popup");
   await mine.getByRole("button", { name: "Reconnect Log tools" }).click();
+  const popup = await popupPromise;
+  await expect(popup).toHaveURL(/mcp_oauth=connected/);
   const disconnect = mine.getByRole("button", { name: "Disconnect Log tools" });
   await expect(disconnect).toBeVisible();
+  await expect(page).toHaveURL(originalUrl);
+  await popup.close();
   await disconnect.click();
   await expect(
     mine.getByRole("button", { name: "Connect Log tools" }),

@@ -15,7 +15,6 @@ from app.gateway.persistent_writes import run_drained_write
 from deerflow.config.app_config import AppConfig, get_app_config
 from deerflow.config.managed_model_providers import PROVIDERS
 from deerflow.config.managed_models import ManagedModel, ManagedModelInputError, ManagedModelStore, retained_api_key
-from deerflow.models.factory import create_chat_model
 from deerflow.models.reasoning import resolve_reasoning_contract
 
 logger = logging.getLogger(__name__)
@@ -132,6 +131,8 @@ def _probe_config(body: SaveModelRequest):
 
 def _build_probe(body: SaveModelRequest):
     """Use exactly the same resolution, reasoning transforms and factory as chat."""
+    from deerflow.models.factory import create_chat_model
+
     config = _probe_config(body)
     contract = resolve_reasoning_contract(config)
     # Required-thinking models cannot accept forced tool selection. Keep the

@@ -1,5 +1,7 @@
 """Cache for MCP tools to avoid repeated loading."""
 
+from __future__ import annotations
+
 import asyncio
 import json
 import logging
@@ -8,8 +10,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
-
-from langchain_core.tools import BaseTool
 
 from deerflow.config.file_signature import ConfigSignature as _ConfigSignature
 from deerflow.config.file_signature import get_config_signature as _get_config_signature
@@ -22,10 +22,12 @@ from deerflow.mcp.lifecycle import (
     lifecycle_delta,
     parse_mcp_lifecycle,
 )
-from deerflow.mcp.tools import ServerDiscoveryResult
 
 if TYPE_CHECKING:
+    from langchain_core.tools import BaseTool
+
     from deerflow.mcp.session_pool import MCPSessionPool
+    from deerflow.mcp.tools import ServerDiscoveryResult
 
 logger = logging.getLogger(__name__)
 
@@ -94,7 +96,7 @@ class _McpReconciliation:
 class McpReconciliationPending:
     """State a committed transition retired outside the cache critical section."""
 
-    retired_pool: "MCPSessionPool | None" = None
+    retired_pool: MCPSessionPool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -442,7 +444,7 @@ def _binding_matches(
     result: ServerDiscoveryResult,
     name: str,
     fingerprint: str | None,
-    pool: "MCPSessionPool | None",
+    pool: MCPSessionPool | None,
 ) -> bool:
     """Return whether ``result`` may be reused for ``name`` against ``pool``.
 
@@ -469,7 +471,7 @@ def _binding_matches(
     return pool is not None and result.pool is pool and binding is not None and binding.domain == "deployment" and binding.server_name == name and binding.fingerprint == fingerprint and pool._binding_is_current(binding)
 
 
-def _evict_server_tool_entries_locked(revision: _AppliedMcpRevision, pool: "MCPSessionPool") -> None:
+def _evict_server_tool_entries_locked(revision: _AppliedMcpRevision, pool: MCPSessionPool) -> None:
     """Drop per-server results a newly applied revision no longer justifies.
 
     Caller must hold ``_init_condition``. This runs *after* the caller has

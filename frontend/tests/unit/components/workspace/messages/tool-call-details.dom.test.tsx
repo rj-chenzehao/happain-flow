@@ -28,7 +28,7 @@ rs.mock("@/components/workspace/flip-display", () => ({
   ),
 }));
 
-rs.mock("@/components/workspace/artifacts", () => ({
+rs.mock("@/components/workspace/artifacts/context", () => ({
   useArtifacts: () => ({ setOpen: () => undefined, select: () => undefined }),
 }));
 afterEach(() => {

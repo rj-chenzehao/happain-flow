@@ -178,31 +178,3 @@ export function PluginArtifactPreview(props: {
     />
   );
 }
-
-export function LibraryOfficePreview({
-  filename,
-  url,
-  fallback,
-}: {
-  filename: string;
-  url: string;
-  fallback: (retry?: () => void) => React.ReactNode;
-}) {
-  const { match, isLoading, viewerId } = useArtifactPreviewRenderer(filename);
-  const { locale, t } = useI18n();
-  if (isLoading)
-    return <p className="p-4 text-sm">{t.artifactPreview.loadingPreview}</p>;
-  if (!match || !viewerId) return fallback();
-  return (
-    <MountedPreview
-      key={JSON.stringify([viewerId, url, locale, match.renderer.id])}
-      filename={filename}
-      url={url}
-      identity={url}
-      viewerId={viewerId}
-      renderer={match.renderer}
-      rendererKey={match.contribution.namespace + ":" + match.renderer.id}
-      renderError={fallback}
-    />
-  );
-}

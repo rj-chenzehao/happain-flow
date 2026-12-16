@@ -1,37 +1,28 @@
-import { useQuery } from "@tanstack/react-query";
-
 import {
-  fetchFeatures,
   DEFAULT_SCHEDULED_TASKS_FEATURE,
   DEFAULT_THREAD_ACTIVITY_FEATURE,
-  fetchBrowserControlEnabled,
-  fetchConversationReferencesCapability,
-  fetchKnowledgeBaseFeature,
-  fetchMcpTasksEnabled,
-  fetchScheduledTasksFeature,
-  fetchSubagentBatchesCapability,
-  fetchThreadActivityFeature,
+  selectConversationReferencesCapability,
+  selectScheduledTasksFeature,
+  selectSubagentBatchesCapability,
+  selectThreadActivityFeature,
 } from "./api";
+import { useFeaturesQuery } from "./query";
 
 export function useRunInputsEnabled(enabled = true) {
-  const { data } = useQuery({
-    queryKey: ["features", "run_inputs"],
-    queryFn: async () => (await fetchFeatures()).run_inputs === true,
-    enabled,
-    retry: false,
-    staleTime: 60_000,
-  });
+  const { data } = useFeaturesQuery(
+    (features) => features.run_inputs === true,
+    {
+      enabled,
+      staleTime: 60_000,
+    },
+  );
   return enabled && data === true;
 }
 
 export function useBrowserControlEnabled() {
-  const { data, isPending } = useQuery({
-    queryKey: ["features", "browser_control"],
-    queryFn: () => fetchBrowserControlEnabled(),
-    staleTime: 0,
-    refetchOnMount: true,
-    retry: false,
-  });
+  const { data, isPending } = useFeaturesQuery(
+    (features) => features.browser_control?.enabled ?? false,
+  );
 
   return {
     enabled: data ?? false,
@@ -40,13 +31,9 @@ export function useBrowserControlEnabled() {
 }
 
 export function useMcpTasksEnabled() {
-  const { data, isPending } = useQuery({
-    queryKey: ["features", "mcp_tasks"],
-    queryFn: () => fetchMcpTasksEnabled(),
-    staleTime: 0,
-    refetchOnMount: true,
-    retry: false,
-  });
+  const { data, isPending } = useFeaturesQuery(
+    (features) => features.mcp_tasks?.enabled ?? false,
+  );
 
   return {
     enabled: data ?? false,
@@ -55,13 +42,7 @@ export function useMcpTasksEnabled() {
 }
 
 export function useSubagentBatchesCapability() {
-  const { data, isPending } = useQuery({
-    queryKey: ["features", "subagent_batches"],
-    queryFn: () => fetchSubagentBatchesCapability(),
-    staleTime: 0,
-    refetchOnMount: true,
-    retry: false,
-  });
+  const { data, isPending } = useFeaturesQuery(selectSubagentBatchesCapability);
   return {
     repositoryAvailable: data?.repositoryAvailable ?? false,
     workerRunning: data?.workerRunning ?? false,
@@ -71,13 +52,9 @@ export function useSubagentBatchesCapability() {
 }
 
 export function useConversationReferencesCapability() {
-  const { data, isPending, isSuccess, error, refetch } = useQuery({
-    queryKey: ["features", "conversation_references"],
-    queryFn: () => fetchConversationReferencesCapability(),
-    staleTime: 0,
-    refetchOnMount: true,
-    retry: false,
-  });
+  const { data, isPending, isSuccess, error, refetch } = useFeaturesQuery(
+    selectConversationReferencesCapability,
+  );
   return {
     enabled: isSuccess && (data?.enabled ?? false),
     maxReferences: data?.maxReferences ?? 0,
@@ -89,15 +66,11 @@ export function useConversationReferencesCapability() {
 }
 
 export function useKnowledgeBaseEnabled() {
-  const { data, isPending } = useQuery({
-    queryKey: ["features", "knowledge_base"],
-    queryFn: fetchKnowledgeBaseFeature,
-    staleTime: 0,
-    refetchOnMount: true,
-    retry: false,
-  });
+  const { data, isPending } = useFeaturesQuery(
+    (features) => features.knowledge_base?.scope_selection_enabled ?? false,
+  );
   return {
-    scopeSelectionEnabled: data?.scopeSelectionEnabled ?? false,
+    scopeSelectionEnabled: data ?? false,
     isLoading: isPending,
   };
 }
@@ -108,13 +81,7 @@ export function useKnowledgeBaseEnabled() {
  * flashes an "unavailable" state on a working server.
  */
 export function useScheduledTasksFeature() {
-  const { data, isPending } = useQuery({
-    queryKey: ["features", "scheduled_tasks"],
-    queryFn: fetchScheduledTasksFeature,
-    staleTime: 0,
-    refetchOnMount: true,
-    retry: false,
-  });
+  const { data, isPending } = useFeaturesQuery(selectScheduledTasksFeature);
   const feature = data ?? DEFAULT_SCHEDULED_TASKS_FEATURE;
   return {
     available: feature.available,
@@ -132,13 +99,7 @@ export function useScheduledTasksFeature() {
  * or posts against a backend that lacks the endpoints.
  */
 export function useThreadActivityFeature() {
-  const { data, isPending } = useQuery({
-    queryKey: ["features", "thread_activity"],
-    queryFn: fetchThreadActivityFeature,
-    staleTime: 0,
-    refetchOnMount: true,
-    retry: false,
-  });
+  const { data, isPending } = useFeaturesQuery(selectThreadActivityFeature);
   return {
     ...(data ?? DEFAULT_THREAD_ACTIVITY_FEATURE),
     isLoading: isPending,

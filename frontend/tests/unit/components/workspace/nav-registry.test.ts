@@ -27,6 +27,7 @@ test("registry defines the shipped menu in order", () => {
     "usage",
     "capabilities",
     "assets",
+    "admin-center",
   ]);
 });
 
@@ -63,6 +64,7 @@ test("search and the page entries are configurable", () => {
     "usage",
     "capabilities",
     "assets",
+    "admin-center",
   ]);
 });
 
@@ -99,6 +101,16 @@ test("asset center is visible only when the asset API grants access", () => {
 
   expect(assets?.isEnabled?.(ctx())).toBe(false);
   expect(assets?.isEnabled?.(ctx({ assetsEnabled: true }))).toBe(true);
+});
+
+test("administration requires thesis access and is hidden in static mode", () => {
+  const admin = NAV_ITEMS.find((item) => item.key === "admin-center");
+
+  expect(admin?.isEnabled?.(ctx())).toBe(false);
+  expect(admin?.isEnabled?.(ctx({ thesisAdminEnabled: true }))).toBe(true);
+  expect(
+    admin?.isEnabled?.(ctx({ thesisAdminEnabled: true, staticMode: true })),
+  ).toBe(false);
 });
 
 describe("registry contract", () => {

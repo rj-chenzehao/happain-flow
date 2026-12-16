@@ -4016,6 +4016,16 @@ authorization:
 # See examples/deerflow-extension-example for a package that exercises all five.
 #
 # plugins:
+#   - name: happain-thesis-creator
+#     use: happain_thesis_creator:install
+#     enabled: true
+#     # Install the companion package and set HAPPAIN_THESIS_* in .env first.
+#     host_access:
+#       model_invocation:
+#         roles:
+#           default: my-configured-model
+#         timeout_seconds: 300
+#         max_output_chars: 131072
 #   - name: workspace-search
 #     package: deerflow-extension-workspace-search
 #     use: deerflow_workspace_search:install

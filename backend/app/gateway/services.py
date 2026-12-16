@@ -19,6 +19,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
+from importlib import import_module
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
@@ -89,7 +90,6 @@ from deerflow.runtime import (
     ThreadOperationKind,
     UnsupportedStrategyError,
     build_state_mutation_graph,
-    run_agent,
     serialize_channel_values_for_api,
 )
 from deerflow.runtime.checkpoint_mode import (
@@ -133,6 +133,13 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _MISSING_BRIDGE_METHOD = object()
+
+
+async def run_agent(*args, **kwargs):
+    # An uncached worker import can be expensive. Resolve it on the same
+    # dedicated executor used by the agent factory, keeping HTTP responsive.
+    worker = await run_assembly(import_module, "deerflow.runtime.runs.worker")
+    return await worker.run_agent(*args, **kwargs)
 
 
 def _declared_bridge_method(bridge: Any, name: str) -> Any | None:

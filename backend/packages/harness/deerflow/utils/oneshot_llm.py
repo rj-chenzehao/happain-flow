@@ -22,11 +22,17 @@ from typing import Any
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from deerflow.config.app_config import AppConfig
-from deerflow.models import create_chat_model
 from deerflow.runtime.user_context import get_effective_user_id
 from deerflow.tracing import inject_langfuse_metadata
 from deerflow.utils.assembly_io import run_assembly
 from deerflow.utils.llm_text import extract_response_text
+
+
+def create_chat_model(**kwargs: Any):
+    """Load the provider factory on the assembly worker."""
+    from deerflow.models import create_chat_model as create_model
+
+    return create_model(**kwargs)
 
 
 @dataclass(frozen=True)

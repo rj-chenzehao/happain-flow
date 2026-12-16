@@ -86,6 +86,35 @@ async def test_transport_does_not_connect_to_unregistered_destination(server):
 
 
 @pytest.mark.asyncio
+async def test_loopback_proxy_uses_original_hosts_and_keeps_destination_checks(monkeypatch, server):
+    server.user_oauth.proxy_url = "http://127.0.0.1:7897"
+    seen = []
+
+    def build_transport(*, proxy, verify, trust_env):
+        assert proxy == server.user_oauth.proxy_url
+        assert verify.check_hostname
+        assert not trust_env
+
+        def receive(request):
+            seen.append(str(request.url))
+            return httpx.Response(401)
+
+        return httpx.MockTransport(receive)
+
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", build_transport)
+    async with oauth.mcp_client_factory(server)() as client:
+        assert (await client.post(server.url)).status_code == 401
+        with pytest.raises(oauth.BrowserOAuthError, match="configured MCP connection"):
+            await client.get(server.user_oauth.issuer)
+
+    async with httpx.AsyncClient(transport=oauth._transport(server, resource_only=False)) as client:
+        assert (await client.get(server.user_oauth.issuer + "/metadata")).status_code == 401
+        with pytest.raises(oauth.BrowserOAuthError, match="configured MCP connection"):
+            await client.get("https://other.example/mcp")
+    assert seen == [server.url, server.user_oauth.issuer + "/metadata"]
+
+
+@pytest.mark.asyncio
 async def test_access_only_grant_survives_until_expired_or_rejected(server, tmp_path, monkeypatch):
     from datetime import UTC, datetime, timedelta
 

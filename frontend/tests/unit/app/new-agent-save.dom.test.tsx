@@ -42,7 +42,7 @@ rs.mock("@/core/threads/hooks", () => ({
     };
   },
 }));
-rs.mock("@/components/workspace/artifacts", () => ({
+rs.mock("@/components/workspace/artifacts/context", () => ({
   ArtifactsProvider: ({ children }: PropsWithChildren) => <>{children}</>,
 }));
 rs.mock("@/components/workspace/messages", () => ({ MessageList: () => null }));

@@ -717,6 +717,9 @@ def _log_recovered_stream_cleanup_result(task: asyncio.Task[None], run_id: str) 
 
 async def _cleanup_recovered_scheduled_goals(recovered_runs: list[RunRecord], *, run_manager: RunManager, checkpointer: Checkpointer) -> None:
     """Clear only confirmed occurrence-owned goals after durable orphan recovery."""
+    if not recovered_runs:
+        return
+
     from deerflow.runtime.runs.worker import clear_recovered_scheduled_goal
 
     for record in recovered_runs:

@@ -8,8 +8,8 @@ import { toast } from "sonner";
 import type { PromptInputMessage } from "@/components/ai-elements/prompt-input";
 import { Button } from "@/components/ui/button";
 import { AgentWelcome } from "@/components/workspace/agent-welcome";
-import { ArtifactTrigger } from "@/components/workspace/artifacts";
-import { BrowserTrigger } from "@/components/workspace/browser-view";
+import { ArtifactTrigger } from "@/components/workspace/artifacts/artifact-trigger";
+import { BrowserTrigger } from "@/components/workspace/browser-view/browser-trigger";
 import {
   ChatBox,
   useMarkOpenThreadRead,

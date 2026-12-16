@@ -6,7 +6,7 @@ import { MessageGroup } from "@/components/workspace/messages/message-group";
 import { I18nContext } from "@/core/i18n/context";
 import { enUS } from "@/core/i18n/locales/en-US";
 
-rs.mock("@/components/workspace/artifacts", () => ({
+rs.mock("@/components/workspace/artifacts/context", () => ({
   useArtifacts: () => ({ artifacts: [], autoOpen: false, autoSelect: false }),
 }));
 afterEach(cleanup);

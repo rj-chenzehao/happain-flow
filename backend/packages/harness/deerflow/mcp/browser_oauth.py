@@ -62,20 +62,47 @@ def _trusted_endpoint(value, configured) -> httpx.URL:
     return url
 
 
-def _transport(server: McpServerConfig, *, resource_only: bool) -> DestinationPinnedTransport:
+class _LoopbackProxyTransport(httpx.AsyncBaseTransport):
+    def __init__(self, proxy_url, check_destination):
+        self._proxy_url = proxy_url
+        self._check_destination = check_destination
+        self._transport: httpx.AsyncHTTPTransport | None = None
+        self._lock = asyncio.Lock()
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self._check_destination(request.url)
+        if self._transport is None:
+            async with self._lock:
+                if self._transport is None:
+                    tls = await asyncio.to_thread(ssl.create_default_context)
+                    self._transport = httpx.AsyncHTTPTransport(proxy=self._proxy_url, verify=tls, trust_env=False)
+        return await self._transport.handle_async_request(request)
+
+    async def aclose(self):
+        if self._transport is not None:
+            await self._transport.aclose()
+
+
+def _transport(server: McpServerConfig, *, resource_only: bool) -> httpx.AsyncBaseTransport:
     resource = _https(server.url)
     trusted = {_origin(resource), _origin(_https(server.user_oauth.issuer))}
 
-    def resolve(value: httpx.URL) -> list[str]:
+    def check_destination(value: httpx.URL) -> httpx.URL:
         url = _https(value)
         if (resource_only and url != resource) or _origin(url) not in trusted:
             raise BrowserOAuthError("The destination does not match the configured MCP connection.")
+        return url
+
+    def resolve(value: httpx.URL) -> list[str]:
+        url = check_destination(value)
         addresses = resolve_host_addresses(url.host) if server.user_oauth.allow_private_addresses else resolve_public_addresses(url.host, action="connect to")
         if not addresses:
             raise BrowserOAuthError(_UNAVAILABLE)
         return list(map(str, addresses))
 
-    # Respect the operator's CA trust for this opt-in mode, never proxy credentials through env proxies.
+    # A configured loopback proxy owns DNS and egress. Keep the origin checks and end-to-end TLS.
+    if server.user_oauth.proxy_url:
+        return _LoopbackProxyTransport(server.user_oauth.proxy_url, check_destination)
     return DestinationPinnedTransport(resolve=resolve, tls_context=ssl.create_default_context)
 
 
@@ -89,6 +116,8 @@ def mcp_client_factory(server: McpServerConfig):
 def browser_grant_fingerprint(server: McpServerConfig) -> str:
     oauth = server.user_oauth
     binding = [server.type, server.url, oauth.issuer, oauth.client_id, oauth.redirect_uri, oauth.scope, oauth.grant_revision, oauth.allow_private_addresses]
+    if oauth.proxy_url:
+        binding.append(oauth.proxy_url)
     return hashlib.sha256(json.dumps(binding, separators=(",", ":"), default=str).encode()).hexdigest()
 
 
@@ -137,7 +166,7 @@ async def _metadata(client, urls, model, expected_origin):
 
 async def begin_connection(name, server, owner, browser_binding, state):
     oauth = server.user_oauth
-    async with asyncio.timeout(20), httpx.AsyncClient(transport=_transport(server, resource_only=False), follow_redirects=False, trust_env=False, timeout=5) as client:
+    async with asyncio.timeout(40 if oauth.proxy_url else 20), httpx.AsyncClient(transport=_transport(server, resource_only=False), follow_redirects=False, trust_env=False, timeout=12 if oauth.proxy_url else 5) as client:
         # No credential on the probe. Real Streamable HTTP servers may reply with an SSE stream;
         # consume only the challenge headers, never that stream.
         async with client.stream(
@@ -163,7 +192,7 @@ async def begin_connection(name, server, owner, browser_binding, state):
             raise BrowserOAuthError("The configured client authentication method is not supported.")
         token_url = _trusted_endpoint(md.token_endpoint, issuer)
         authorize = _trusted_endpoint(md.authorization_endpoint, issuer)
-        if not oauth.allow_private_addresses:
+        if not oauth.allow_private_addresses and not oauth.proxy_url:
             await asyncio.to_thread(resolve_public_addresses, authorize.host, action="connect to")
         pkce = PKCEParameters.generate()
         # The configured scope bounds what a challenge may request.
@@ -187,7 +216,7 @@ async def _exchange(server, context, form):
         auth = httpx.BasicAuth(quote_plus(oauth.client_id), quote_plus(oauth.client_secret))
     else:
         data["client_id"] = oauth.client_id
-    async with asyncio.timeout(10), httpx.AsyncClient(transport=_transport(server, resource_only=False), trust_env=False, follow_redirects=False, timeout=5.0) as client:
+    async with asyncio.timeout(18 if oauth.proxy_url else 10), httpx.AsyncClient(transport=_transport(server, resource_only=False), trust_env=False, follow_redirects=False, timeout=12 if oauth.proxy_url else 5) as client:
         status, body = await _json(client, "POST", _trusted_endpoint(context.token_url, oauth.issuer), data=data, auth=auth, headers={"Accept": "application/json"})
     if status in (400, 401) and body.get("error") == "invalid_grant":
         raise _InvalidGrant(_CONNECT)

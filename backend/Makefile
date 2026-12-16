@@ -13,6 +13,7 @@ dev:
 		--reload-include='.env' \
 		--reload-exclude='*.pyc' \
 		--reload-exclude='__pycache__' \
+		--reload-exclude="$(CURDIR)/.venv" \
 		--reload-exclude="$(BACKEND_SANDBOX_HOME)" \
 		--reload-exclude="$(DEER_FLOW_HOME)"
 

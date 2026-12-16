@@ -27,7 +27,6 @@ from deerflow.agents.goal_state import GoalBlocker, GoalEvaluation, GoalOutcomeS
 from deerflow.agents.human_input import read_human_input_response
 from deerflow.agents.interaction_policy import RunInteractionPolicy
 from deerflow.config.pii_redaction_config import PiiRedactionConfig
-from deerflow.models import create_chat_model
 from deerflow.runtime.goal_progress import previous_goal_operations
 from deerflow.runtime.keyed_lock import AsyncKeyedLockTable
 from deerflow.tracing import inject_langfuse_metadata
@@ -418,6 +417,13 @@ def format_visible_conversation(messages: list[Any]) -> str:
             if not call_hidden or _message_field(message, "name") == "ask_clarification":
                 lines.append(_format_tool_result(message, call_name))
     return _cap_evidence(lines)
+
+
+def create_chat_model(**kwargs: Any):
+    """Load the provider factory when a goal needs evaluation."""
+    from deerflow.models import create_chat_model as create_model
+
+    return create_model(**kwargs)
 
 
 def create_goal_evaluator_model(

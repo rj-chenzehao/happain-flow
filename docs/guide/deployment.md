@@ -385,6 +385,22 @@ to run `make setup` from the repository root or prepare `config.yaml` manually.
 `DEER_FLOW_PROJECT_ROOT`, which defaults to the checkout root. It then falls back
 to the checkout's `backend/config.yaml` and `config.yaml` in that order.
 
+On Windows, local startup stops processes listening on ports 8001, 3000,
+2026, and 2027, including listeners from other applications. Startup checks
+that all four ports are free before launching the stack. From PowerShell, use
+`./scripts/start-local.ps1` to start, `-SkipInstall` to reuse installed
+dependencies, or `-Stop` to shut down. If Gateway and the frontend are already
+running, use `./scripts/start-local.ps1 -NginxOnly` to start Nginx in the
+foreground. The script invokes the existing Make targets and defaults to a
+120-second Gateway wait for full startup unless configured otherwise.
+
+For daily use, run `./scripts/start-local.ps1 -Production -SkipInstall` to build
+the optimized frontend and start the local stack in the background. Omit
+`-SkipInstall` when dependencies still need to be installed. With a completed
+build, add `-SkipFrontendBuild` on later starts to reuse it. Rebuild after
+changing frontend code or build-time environment values. Open the app at
+`http://localhost:2026`.
+
 When started with `make dev`, DeerFlow stores runtime state in `backend/.deer-flow`
 in the checkout by default. Set `DEER_FLOW_HOME` to choose a different location.
 Skills default to `skills/` under the project root and can be moved with
@@ -479,6 +495,17 @@ DeerFlow runs the agent runtime inside the Gateway API. Development mode enables
 Local and Docker development stop commands also stop running sandbox containers
 whose names start with `deer-flow-sandbox-`. Containers with that text elsewhere
 in their names are left alone.
+
+For a local development restart with dependencies already installed, run
+
+```bash
+make dev SKIP_INSTALL=1
+```
+
+Use ordinary `make dev` after changing dependency manifests or lockfiles. The
+launcher reports port conflicts before dependency sync and waits for the
+Gateway's HTTP health endpoint before reporting it ready. The frontend's
+listening time is reported separately from its first request's dev compilation.
 
 `make start` and `make start-daemon` rebuild the frontend with `next build` on
 every run. To reuse the last build instead, pass `SKIP_FRONTEND_BUILD=1` (or add

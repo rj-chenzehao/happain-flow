@@ -9,7 +9,12 @@ import {
 
 import LoginPage from "@/app/(auth)/login/page";
 import type * as AuthProviderModule from "@/core/auth/AuthProvider";
-import { AuthDisabledContext, useAuth } from "@/core/auth/AuthProvider";
+import {
+  AuthDisabledContext,
+  InitialSetupStatusContext,
+  useAuth,
+} from "@/core/auth/AuthProvider";
+import { fetchSetupStatus } from "@/core/auth/setup";
 import type * as Setup from "@/core/auth/setup";
 import { enUS } from "@/core/i18n/locales/en-US";
 
@@ -74,6 +79,18 @@ function fillAndSubmit() {
   );
   fireEvent.click(screen.getByRole("button", { name: enUS.login.signIn }));
 }
+
+test("reuses the server setup status on first render", () => {
+  render(
+    <InitialSetupStatusContext.Provider
+      value={{ needs_setup: false, registration_enabled: false }}
+    >
+      <LoginPage />
+    </InitialSetupStatusContext.Provider>,
+  );
+  expect(screen.getByRole("button", { name: enUS.login.signIn })).toBeTruthy();
+  expect(fetchSetupStatus).not.toHaveBeenCalled();
+});
 
 test("an account_disabled rejection shows the localized reason", async () => {
   globalThis.fetch = rs.fn(async () =>

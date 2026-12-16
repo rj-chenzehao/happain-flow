@@ -6,7 +6,6 @@ import {
   PenLineIcon,
   ShapesIcon,
   SparklesIcon,
-  VideoIcon,
 } from "lucide-react";
 
 import { bundledCopy } from "@/core/extensions/documentation";
@@ -836,11 +835,6 @@ export const enUS: Translations = {
         icon: ImageIcon,
       },
       {
-        suggestion: "Video",
-        prompt: "Create a video about [topic]",
-        icon: VideoIcon,
-      },
-      {
         type: "separator",
       },
       {
@@ -888,6 +882,7 @@ export const enUS: Translations = {
     agents: "Agents",
     scheduledTasks: "Scheduled tasks",
     assets: "Asset Center",
+    adminCenter: "Administration",
     featureDisabledTooltip: "Feature not enabled",
     more: "More",
     customize: "Customize menu",

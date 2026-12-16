@@ -70,6 +70,24 @@ describe("getServerSideUser", () => {
   afterEach(() => {
     restoreEnv(saved);
     rs.unstubAllGlobals();
+    rs.doUnmock("next/headers");
+  });
+
+  test("returns the setup and registration flags for an anonymous sign-in", async () => {
+    rs.doMock("next/headers", () => ({
+      cookies: rs.fn(async () => ({ get: () => undefined })),
+    }));
+    const setupStatus = { needs_setup: false, registration_enabled: false };
+    const fetchSpy = rs.fn(async () => Response.json(setupStatus));
+    rs.stubGlobal("fetch", fetchSpy);
+
+    const { getServerSideUser } = await loadFreshServerAuth();
+
+    await expect(getServerSideUser()).resolves.toEqual({
+      tag: "unauthenticated",
+      setupStatus,
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   test("bypasses gateway auth in static website mode", async () => {

@@ -6,7 +6,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { CommandPalette } from "@/components/workspace/command-palette";
 import { GatewayOfflineBanner } from "@/components/workspace/gateway-offline-banner";
 import { ModelLoadErrorBanner } from "@/components/workspace/model-load-error-banner";
-import { SettingsDialogHost } from "@/components/workspace/settings";
+import { SettingsDialogHost } from "@/components/workspace/settings/settings-dialog-host";
 import { WorkspaceSidebarScheduleProvider } from "@/components/workspace/sidebar-schedule-status";
 import { WorkspaceSettingsDeepLink } from "@/components/workspace/workspace-settings-deep-link";
 import { WorkspaceSidebar } from "@/components/workspace/workspace-sidebar";

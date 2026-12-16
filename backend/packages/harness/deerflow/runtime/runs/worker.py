@@ -45,7 +45,6 @@ from deerflow.agents.goal_state import GoalEvaluation, GoalState
 from deerflow.agents.interaction_policy import RunInteractionPolicy, resolve_run_interaction_policy
 from deerflow.agents.middlewares.input_sanitization_middleware import neutralize_untrusted_tags
 from deerflow.config.app_config import AppConfig, get_app_config
-from deerflow.config.database_config import CheckpointChannelMode
 from deerflow.constants import CONVERSATION_READER_CONTEXT_KEY, DELIVERY_PRESENTATION_TOOL_NAMES, TOOL_RESULTS_DIRNAME
 from deerflow.knowledge_scope import KNOWLEDGE_SCOPE_RUNTIME_KEY, execution_scope
 from deerflow.mcp_scope import (
@@ -117,6 +116,8 @@ from deerflow.utils.messages import message_to_text
 from deerflow.workspace_changes import capture_workspace_snapshot, get_changed_output_paths, record_workspace_changes
 from deerflow.workspace_changes.types import WorkspaceSnapshot
 
+from .context import RunContext
+from .history_metadata import RUN_MESSAGE_IDS_METADATA_KEY, valid_duration_entry, valid_run_message_id_entry
 from .manager import ConflictError, RunManager, RunRecord, RunStartOutcome
 from .naming import resolve_root_run_name
 from .schemas import GOAL_RUN_HARD_STOP_REASONS as _GOAL_RUN_HARD_STOP_REASONS
@@ -797,44 +798,6 @@ def _pin_admission_project_context(config: dict, runtime_context: dict[str, Any]
     caller_context = config.get("context")
     if isinstance(caller_context, dict) and PROJECT_CONTEXT_KEY in caller_context:
         runtime_context[PROJECT_CONTEXT_KEY] = caller_context[PROJECT_CONTEXT_KEY]
-
-
-@dataclass(frozen=True)
-class RunContext:
-    """Infrastructure dependencies for a single agent run.
-
-    Groups checkpointer, store, and persistence-related singletons so that
-    ``run_agent`` (and any future callers) receive one object instead of a
-    growing list of keyword arguments.
-    """
-
-    checkpointer: Any
-    store: Any | None = field(default=None)
-    event_store: Any | None = field(default=None)
-    run_events_config: Any | None = field(default=None)
-    thread_store: Any | None = field(default=None)
-    mcp_task_repo: Any | None = field(default=None)
-    approval_store: Any | None = field(default=None)
-    app_config: AppConfig | None = field(default=None)
-    extensions: Any | None = field(default=None)
-    checkpoint_channel_mode: CheckpointChannelMode = "full"
-    # Delta snapshot cadence frozen at startup; ``None`` means "not frozen in
-    # this process" (embedded/tests) and resolves to the config default.
-    checkpoint_snapshot_frequency: int | None = None
-    # Called after durable same-thread admission is active and before the first
-    # checkpoint read. Failures are isolated from the run outcome.
-    on_run_admitted: Any | None = field(default=None)
-    on_run_completed: Any | None = field(default=None)
-    # The host binds this capability to one run's authenticated reader and references.
-    conversation_reader: Any | None = field(default=None)
-    agent_runs: Any | None = field(default=None)
-    scheduler_capability: SchedulerRunCapability | None = field(default=None)
-    agent_mcp_authority: Any | None = field(default=None)
-    mcp_browser_user: str | None = None
-    # Server-selected occurrence identity. Metadata alone never activates a goal.
-    scheduled_task_runtime: Mapping[str, Any] | None = field(default=None)
-    # Host-only preflight under durable run ownership; failures reject execution.
-    verify_artifacts: Any | None = field(default=None)
 
 
 def _install_runtime_context(config: dict, runtime_context: dict[str, Any]) -> None:
@@ -3997,19 +3960,6 @@ def _title_generation_state(channel_values: dict[str, Any], graph_input: Any | N
         if fallback_messages:
             state["messages"] = fallback_messages
     return state
-
-
-def valid_duration_entry(run_id: Any, duration_seconds: Any) -> bool:
-    """Check that (run_id, duration_seconds) is a well-formed duration entry."""
-    return isinstance(run_id, str) and bool(run_id) and isinstance(duration_seconds, int) and not isinstance(duration_seconds, bool)
-
-
-RUN_MESSAGE_IDS_METADATA_KEY = "run_message_ids"
-
-
-def valid_run_message_id_entry(message_id: Any, run_id: Any) -> bool:
-    """Check that a persisted legacy message-to-run attribution is well formed."""
-    return isinstance(message_id, str) and bool(message_id) and isinstance(run_id, str) and bool(run_id)
 
 
 async def persist_run_history_metadata(

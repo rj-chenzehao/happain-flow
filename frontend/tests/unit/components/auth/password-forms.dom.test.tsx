@@ -30,6 +30,7 @@ rs.mock("@/components/ui/flickering-grid", () => ({
 }));
 rs.mock("@/core/auth/AuthProvider", () => ({
   AuthDisabledContext: createContext(false),
+  InitialSetupStatusContext: createContext(null),
   useAuth: () => ({
     isAuthenticated: mode === "change-password",
     user: mode === "change-password" ? { needs_setup: true } : null,
@@ -129,7 +130,11 @@ test.each(modes)(
     await act(async () => {
       fireEvent.submit(form);
     });
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/workspace"));
+    const target =
+      formMode === "login" || formMode === "register"
+        ? "/workspace/chats/new"
+        : "/workspace";
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(target));
     expect(posts()).toHaveLength(1);
     const [endpoint, request] = posts()[0]!;
     if (formMode === "login") {
@@ -194,7 +199,9 @@ test("login keeps supporting a six-character password", async () => {
   await act(async () => {
     fireEvent.submit(form);
   });
-  await waitFor(() => expect(router.push).toHaveBeenCalledWith("/workspace"));
+  await waitFor(() =>
+    expect(router.push).toHaveBeenCalledWith("/workspace/chats/new"),
+  );
   expect(posts()).toHaveLength(1);
 });
 

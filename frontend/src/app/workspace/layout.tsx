@@ -18,8 +18,10 @@ export const dynamic = "force-dynamic";
 export default async function WorkspaceLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const locale = await detectLocaleServer();
-  const result = await getServerSideUser();
+  const [locale, result] = await Promise.all([
+    detectLocaleServer(),
+    getServerSideUser(),
+  ]);
 
   let content: React.ReactNode;
 

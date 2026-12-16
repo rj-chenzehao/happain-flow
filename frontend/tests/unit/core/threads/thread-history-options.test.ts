@@ -7,6 +7,7 @@ describe("thread history query policy", () => {
     expect(THREAD_HISTORY_QUERY_POLICY).toEqual({
       refetchOnWindowFocus: false,
       staleTime: 5 * 60 * 1_000,
+      gcTime: 15 * 60_000,
     });
   });
 });

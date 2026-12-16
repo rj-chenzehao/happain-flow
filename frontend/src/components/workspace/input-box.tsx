@@ -38,6 +38,7 @@ import {
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
+
 import {
   PromptInput,
   PromptInputActionMenu,
@@ -72,7 +73,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Agent } from "@/core/agents/types";
 import { fetch } from "@/core/api/fetcher";
-import { assetJson, assetRequest } from "@/core/assets";
 import { useAuth } from "@/core/auth/AuthProvider";
 import { getBackendBaseURL } from "@/core/config";
 import {
@@ -110,7 +110,6 @@ import {
   retireProjectAttachments,
   useStagedProjectAttachments,
 } from "@/core/projects/composer-attach";
-import type { AttachProjectDocumentResult } from "@/core/projects/types";
 import {
   getThreadEffortOverride,
   reconcileThreadEffort,
@@ -171,7 +170,6 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 
-import { AssetPicker } from "./assets/picker";
 import { ContextUsageRing } from "./context-usage-ring";
 import { useMaybeWorkerPanel } from "./coordination/context";
 import { InputAttachment } from "./input-attachment";
@@ -227,14 +225,17 @@ import {
   ModelPickerContent,
   ModelPickerTrigger,
 } from "./model-picker-content";
+import { MusicEntry } from "./music-entry";
 import { ReferenceAttachmentSummary, useMaybeSidecar } from "./sidecar";
 import { textOnlyPromptEvents } from "./text-only-prompt-events";
+import { ThesisEntry } from "./thesis-entry";
 import { ToolApprovalMode } from "./tool-approval-mode";
 import { Tooltip } from "./tooltip";
 import {
   normalizeGoalStatusRead,
   type GoalChangeKind,
 } from "./use-active-goal";
+import { useVideoComposer, VideoEntry, VideoFields } from "./video-composer";
 import { VoiceInputButton, VoiceInputStatus } from "./voice-input-controls";
 
 const COMPOSER_DRAFT_SAVE_DELAY_MS = 300;
@@ -512,6 +513,9 @@ export function InputBox({
   const [modelDialogOpen, setModelDialogOpen] = useState(false);
   const { models } = useModels();
   const { user } = useAuth();
+  const video = useVideoComposer(draftThreadId);
+  const submitVideo = video.submit;
+  const videoMode = video.active && !managedWorkerMode;
   const { thread, isMock } = useThread();
   const { attachments, textInput } = usePromptInputController();
   const setTextInput = textInput.setInput;
@@ -808,10 +812,7 @@ export function InputBox({
   const stoppedByUserRef = useRef(false);
   const messagesRef = useRef(thread.messages);
 
-  const voiceCapability = useVoiceInputCapability(
-    user?.id,
-    !isMock && canCreateRuns,
-  );
+  const voiceCapability = useVoiceInputCapability(!isMock && canCreateRuns);
   const {
     phase: voicePhase,
     supported: voiceInputSupported,
@@ -1890,6 +1891,12 @@ export function InputBox({
 
   const handleSubmit = useCallback(
     async (message: PromptInputMessage, event: FormEvent<HTMLFormElement>) => {
+      if (videoMode) {
+        if (status === "streaming" || disabled || inputLocked || voiceListening) {
+          throw new Error("video_request_pending");
+        }
+        return submitVideo(message.text);
+      }
       // Keep the draft until recording and transcription have completed.
       if (voiceListening)
         return Promise.reject(new Error("voice-input-active"));
@@ -2110,6 +2117,8 @@ export function InputBox({
       sidecar?.conversationQuotes.length,
       status,
       submitThreadMessage,
+      submitVideo,
+      videoMode,
       t.coordinationTasks.textOnly,
       t.inputBox.goalTooLong,
       t.inputBox.pleaseWaitStreaming,
@@ -3650,6 +3659,26 @@ export function InputBox({
           </div>
         </div>
       )}
+      {video.canAccess &&
+        !managedWorkerMode &&
+        !composerLocked &&
+        status !== "streaming" && (
+          <VideoEntry
+            video={video}
+            onOpen={() => {
+              video.setActive(true);
+              promptRootRef.current?.querySelector("textarea")?.focus();
+            }}
+          />
+        )}
+      {user?.system_role === "admin" &&
+        !managedWorkerMode &&
+        !composerLocked &&
+        status !== "streaming" && <MusicEntry userId={user.id} />}
+      {user?.system_role === "admin" &&
+        !managedWorkerMode &&
+        !composerLocked &&
+        status !== "streaming" && <ThesisEntry />}
       <PromptInput
         className={cn(
           "bg-background/85 relative z-10 rounded-2xl backdrop-blur-sm transition-all duration-300 ease-out *:data-[slot='input-group']:rounded-2xl",
@@ -3678,6 +3707,7 @@ export function InputBox({
           </div>
         )}
         <PromptInputHeader className="flex-wrap px-3 pt-3 pb-0 empty:hidden">
+          {videoMode && <VideoFields video={video} />}
           {!!conversationCapability.error &&
             inlineRefs.some((ref) => ref.kind === "conversation") && (
               <div role="alert" className="w-full text-xs">
@@ -3830,7 +3860,7 @@ export function InputBox({
               aria-label={
                 managedWorkerMode ? t.coordinationTasks.followUp : undefined
               }
-              placeholder={t.inputBox.placeholder}
+              placeholder={videoMode ? (locale === "zh-CN" ? "填写视频主题，例如：用一分钟讲清什么是向量检索" : "Enter a video topic, such as how vector search works") : t.inputBox.placeholder}
               maxLength={managedWorkerMode ? 16384 : undefined}
               autoFocus={autoFocus}
               defaultValue={initialValue}
@@ -3879,46 +3909,6 @@ export function InputBox({
                 className="px-2!"
                 disabled={composerLocked}
                 uploadLimits={uploadLimits}
-              />
-              <AssetPicker
-                key={threadId}
-                disabled={composerLocked}
-                maxBytes={(() => {
-                  if (
-                    !uploadLimits ||
-                    attachmentParts.length + projectAttachments.length >= uploadLimits.max_files
-                  ) {
-                    return -1;
-                  }
-                  const localBytes = attachmentParts.reduce(
-                    (sum, part) => sum + (part.file?.size ?? 0),
-                    0,
-                  );
-                  const storedBytes = projectAttachments.reduce(
-                    (sum, part) => sum + part.size_bytes,
-                    0,
-                  );
-                  return Math.min(
-                    uploadLimits.max_file_size,
-                    uploadLimits.max_total_size - localBytes - storedBytes,
-                  );
-                })()}
-                onSelect={async (entry, signal) => {
-                  const epoch = mentionEpoch.current;
-                  await onPrepareThread?.();
-                  signal.throwIfAborted();
-                  if (epoch !== mentionEpoch.current) return;
-                  const result = await assetRequest<AttachProjectDocumentResult>(
-                    "/entries/" +
-                      entry.id +
-                      "/attach/" +
-                      encodeURIComponent(threadId),
-                    assetJson("POST", {}, signal),
-                  );
-                  if (!signal.aborted && epoch === mentionEpoch.current) {
-                    setProjectAttachments((previous) => [...previous, result]);
-                  }
-                }}
               />
               <Tooltip
                 content={
@@ -4343,6 +4333,8 @@ export function InputBox({
                     mentionBusy ||
                     runInputSending
                   : composerLocked || voiceListening) ||
+                (videoMode &&
+                  (!video.available || video.pending || video.uploading)) ||
                 stopDenied ||
                 sendDenied ||
                 (status !== "streaming" && conversationReferencesUnavailable)

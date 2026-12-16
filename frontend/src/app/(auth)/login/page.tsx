@@ -8,7 +8,11 @@ import { useEffect, useContext, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FlickeringGrid } from "@/components/ui/flickering-grid";
 import { Input } from "@/components/ui/input";
-import { AuthDisabledContext, useAuth } from "@/core/auth/AuthProvider";
+import {
+  AuthDisabledContext,
+  InitialSetupStatusContext,
+  useAuth,
+} from "@/core/auth/AuthProvider";
 import { isValidEmail } from "@/core/auth/email";
 import { resolveAuthNextPath } from "@/core/auth/next-path";
 import {
@@ -41,6 +45,7 @@ export default function LoginPage() {
   const { isAuthenticated } = useAuth();
   const { theme, resolvedTheme } = useTheme();
   const { t } = useI18n();
+  const initialSetupStatus = useContext(InitialSetupStatusContext);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -49,11 +54,11 @@ export default function LoginPage() {
     { id: string; display_name: string; type: string }[]
   >([]);
   const [setupStatus, setSetupStatus] = useState<SetupStatusResponse | null>(
-    null,
+    initialSetupStatus,
   );
   const [setupStatusPhase, setSetupStatusPhase] = useState<
     "checking" | "ready" | "unavailable"
-  >("checking");
+  >(initialSetupStatus ? "ready" : "checking");
   const [setupStatusAttempt, setSetupStatusAttempt] = useState(0);
 
   // Extract error from query params (e.g., ?error=sso_failed)
@@ -108,6 +113,14 @@ export default function LoginPage() {
   // Fetch setup state independently so retrying a slow Gateway does not also
   // refetch unrelated auth-provider configuration.
   useEffect(() => {
+    if (isAuthenticated) return;
+    if (initialSetupStatus && setupStatusAttempt === 0) {
+      setSetupStatus(initialSetupStatus);
+      setSetupStatusPhase("ready");
+      if (initialSetupStatus.needs_setup) setIsLogin(true);
+      return;
+    }
+
     let cancelled = false;
     setSetupStatusPhase("checking");
 
@@ -130,7 +143,7 @@ export default function LoginPage() {
     return () => {
       cancelled = true;
     };
-  }, [setupStatusAttempt]);
+  }, [initialSetupStatus, isAuthenticated, setupStatusAttempt]);
 
   // SSO providers are static for the page lifetime and should not be coupled to
   // setup-status retries.

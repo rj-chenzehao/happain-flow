@@ -112,7 +112,7 @@ import { LOCAL_HUMAN_MESSAGE_ID_PREFIX } from "@/core/threads/hooks";
 import { cn } from "@/lib/utils";
 
 import { ArtifactFileList } from "../artifacts/artifact-file-list";
-import { useMaybeBrowserView } from "../browser-view";
+import { useMaybeBrowserView } from "../browser-view/context";
 import { BackgroundTaskReceiptCard } from "../coordination/background-task-receipt";
 import { CopyButton } from "../copy-button";
 import { useMaybeSidecar } from "../sidecar/context";

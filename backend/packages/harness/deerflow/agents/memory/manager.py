@@ -876,9 +876,16 @@ def _host_default_llm() -> Any:
     crashing startup.
     """
     try:
+        from deerflow.config.app_config import get_app_config
+
+        config = get_app_config()
+        if not config.models:
+            logger.warning("No default model is configured; DeerMem memory extraction will be disabled")
+            return None
+
         from deerflow.models import create_chat_model
 
-        return create_chat_model(name=None)
+        return create_chat_model(name=None, app_config=config)
     except Exception:  # noqa: BLE001 - no default model is a config state, not a crash
         logger.warning("Could not build host default model for DeerMem memory extraction; memory extraction will be disabled", exc_info=True)
         return None

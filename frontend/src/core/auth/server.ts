@@ -5,6 +5,7 @@ import { isStaticWebsiteOnly } from "../static-mode";
 import { AUTH_DISABLED_USER, isAuthDisabledMode } from "./auth-disabled-user";
 import { AUTH_REQUEST_TIMEOUT_MS } from "./constants";
 import { getGatewayConfig } from "./gateway-config";
+import type { SetupStatusResponse } from "./setup";
 import { STATIC_WEBSITE_USER } from "./static-user";
 import { type AuthResult, parseAuthError, userSchema } from "./types";
 
@@ -52,16 +53,26 @@ export async function getServerSideUser(): Promise<AuthResult> {
           signal: setupController.signal,
         },
       );
-      clearTimeout(setupTimeout);
       if (setupRes.ok) {
-        const setupData = (await setupRes.json()) as { needs_setup?: boolean };
-        if (setupData.needs_setup) {
-          return { tag: "system_setup_required" };
+        const setupStatus =
+          (await setupRes.json()) as SetupStatusResponse | null;
+        if (
+          typeof setupStatus?.needs_setup === "boolean" &&
+          (setupStatus.registration_enabled === undefined ||
+            typeof setupStatus.registration_enabled === "boolean")
+        ) {
+          return {
+            tag: setupStatus.needs_setup
+              ? "system_setup_required"
+              : "unauthenticated",
+            setupStatus,
+          };
         }
       }
     } catch {
-      clearTimeout(setupTimeout);
       // If setup-status is unreachable/times out, fall through to unauthenticated.
+    } finally {
+      clearTimeout(setupTimeout);
     }
     return { tag: "unauthenticated" };
   }

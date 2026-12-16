@@ -8,15 +8,16 @@ client) stay one-liners.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
-
-from langchain_core.tools import BaseTool
+from typing import TYPE_CHECKING, Any
 
 from deerflow.authz.enforcement import filter_tools_by_authorization
 from deerflow.authz.principal import build_principal_from_context
 from deerflow.authz.provider import AuthorizationProvider
 from deerflow.authz.runtime import resolve_authorization_provider
 from deerflow.config.app_config import AppConfig
+
+if TYPE_CHECKING:
+    from langchain_core.tools import BaseTool
 
 
 def apply_tool_authorization(

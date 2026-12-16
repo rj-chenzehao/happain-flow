@@ -118,7 +118,13 @@ export async function fetchMcpTasksEnabled(): Promise<boolean> {
 }
 
 export async function fetchSubagentBatchesCapability(): Promise<SubagentBatchesCapability> {
-  const feature = (await fetchFeatures()).subagent_batches;
+  return selectSubagentBatchesCapability(await fetchFeatures());
+}
+
+export function selectSubagentBatchesCapability(
+  features: FeaturesResponse,
+): SubagentBatchesCapability {
+  const feature = features.subagent_batches;
   const legacyEnabled = feature?.enabled ?? false;
   return {
     repositoryAvailable: feature?.repository_available ?? legacyEnabled,
@@ -128,7 +134,12 @@ export async function fetchSubagentBatchesCapability(): Promise<SubagentBatchesC
 }
 
 export async function fetchConversationReferencesCapability(): Promise<ConversationReferencesCapability> {
-  const features = await fetchFeatures();
+  return selectConversationReferencesCapability(await fetchFeatures());
+}
+
+export function selectConversationReferencesCapability(
+  features: FeaturesResponse,
+): ConversationReferencesCapability {
   const capability = features.conversation_references;
   const maxReferences = capability?.max_references;
   return {
@@ -152,7 +163,13 @@ export async function fetchKnowledgeBaseFeature(): Promise<{
 }
 
 export async function fetchScheduledTasksFeature(): Promise<ScheduledTasksFeature> {
-  const feature = (await fetchFeatures()).scheduled_tasks;
+  return selectScheduledTasksFeature(await fetchFeatures());
+}
+
+export function selectScheduledTasksFeature(
+  features: FeaturesResponse,
+): ScheduledTasksFeature {
+  const feature = features.scheduled_tasks;
   const defaults = DEFAULT_SCHEDULED_TASKS_FEATURE;
   const minInterval = feature?.min_interval_seconds;
   return {
@@ -179,7 +196,12 @@ export async function fetchScheduledTasksFeature(): Promise<ScheduledTasksFeatur
 }
 
 export async function fetchThreadActivityFeature(): Promise<ThreadActivityFeature> {
-  const features = await fetchFeatures();
+  return selectThreadActivityFeature(await fetchFeatures());
+}
+
+export function selectThreadActivityFeature(
+  features: FeaturesResponse,
+): ThreadActivityFeature {
   return {
     available: features.thread_activity?.available === true,
     sidebarRunStatus: features.sidebar_run_status === true,

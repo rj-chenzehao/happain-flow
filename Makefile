@@ -156,7 +156,7 @@ setup-sandbox:
 # Start all services in development mode (with hot-reloading)
 dev:
 	@$(PYTHON) ./scripts/check.py
-	@$(RUN_SHELL_SCRIPT) ./scripts/serve.sh --dev
+	@$(RUN_SHELL_SCRIPT) ./scripts/serve.sh --dev $(if $(filter 1,$(SKIP_INSTALL)),--skip-install)
 
 # Start all services in production mode (with optimizations).
 # SKIP_FRONTEND_BUILD=1 reuses the existing frontend build instead of running
@@ -168,12 +168,12 @@ start:
 # Start all services in daemon mode (background)
 dev-daemon:
 	@$(PYTHON) ./scripts/check.py
-	@$(RUN_SHELL_SCRIPT) ./scripts/serve.sh --dev --daemon
+	@$(RUN_SHELL_SCRIPT) ./scripts/serve.sh --dev --daemon $(if $(filter 1,$(SKIP_INSTALL)),--skip-install)
 
 # Start prod services in daemon mode (background)
 start-daemon:
 	@$(PYTHON) ./scripts/check.py
-	@$(RUN_SHELL_SCRIPT) ./scripts/serve.sh --prod --daemon $(if $(filter 1,$(SKIP_FRONTEND_BUILD)),--skip-frontend-build)
+	@$(RUN_SHELL_SCRIPT) ./scripts/serve.sh --prod --daemon $(if $(filter 1,$(SKIP_INSTALL)),--skip-install) $(if $(filter 1,$(SKIP_FRONTEND_BUILD)),--skip-frontend-build)
 
 # Start nginx alone in the foreground with the local dev config
 nginx:

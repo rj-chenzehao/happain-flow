@@ -167,8 +167,10 @@ rs.mock("@/components/workspace/chats/chat-box", () => ({
     </WorkerPanelProvider>
   ),
 }));
-rs.mock("@/components/workspace/artifacts", () => ({
+rs.mock("@/components/workspace/artifacts/artifact-trigger", () => ({
   ArtifactTrigger: () => null,
+}));
+rs.mock("@/components/workspace/artifacts/context", () => ({
   useArtifacts: () => ({ autoOpen: false, autoSelect: false }),
 }));
 rs.mock("@/components/workspace/coordination/session-relations-card", () => ({

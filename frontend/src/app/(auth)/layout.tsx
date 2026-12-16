@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 
 import { GatewayOfflineFallback } from "@/components/workspace/gateway-offline-fallback";
-import { AuthDisabledContext, AuthProvider } from "@/core/auth/AuthProvider";
+import { AuthProvider } from "@/core/auth/AuthProvider";
 import { getServerSideUser } from "@/core/auth/server";
 import { assertNever } from "@/core/auth/types";
 import { I18nProvider } from "@/core/i18n/context";
@@ -14,8 +14,10 @@ export default async function AuthLayout({
 }: {
   children: ReactNode;
 }) {
-  const locale = await detectLocaleServer();
-  const result = await getServerSideUser();
+  const [locale, result] = await Promise.all([
+    detectLocaleServer(),
+    getServerSideUser(),
+  ]);
 
   let content: ReactNode;
 
@@ -33,7 +35,14 @@ export default async function AuthLayout({
       break;
     case "system_setup_required":
     case "unauthenticated":
-      content = <AuthProvider initialUser={null}>{children}</AuthProvider>;
+      content = (
+        <AuthProvider
+          initialUser={null}
+          initialSetupStatus={result.setupStatus}
+        >
+          {children}
+        </AuthProvider>
+      );
       break;
     case "account_disabled":
       // Direct /login visits with a suspended session: the SSR verdict is
@@ -43,10 +52,8 @@ export default async function AuthLayout({
       // param-guarded redirect is not available here either — and an
       // unconditional redirect to the same login URL would loop.
       content = (
-        <AuthProvider initialUser={null}>
-          <AuthDisabledContext.Provider value={true}>
-            {children}
-          </AuthDisabledContext.Provider>
+        <AuthProvider initialUser={null} initialAccountDisabled>
+          {children}
         </AuthProvider>
       );
       break;

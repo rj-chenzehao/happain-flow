@@ -53,8 +53,8 @@ import { extractTitleFromMarkdown } from "@/core/utils/markdown";
 import { env } from "@/env";
 import { cn, externalLinkClass } from "@/lib/utils";
 
-import { useArtifacts } from "../artifacts";
-import { useMaybeBrowserView } from "../browser-view";
+import { useArtifacts } from "../artifacts/context";
+import { useMaybeBrowserView } from "../browser-view/context";
 import { FlipDisplay } from "../flip-display";
 import { Tooltip } from "../tooltip";
 

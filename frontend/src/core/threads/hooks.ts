@@ -4178,6 +4178,7 @@ type ThreadHistoryOptions = {
 export const THREAD_HISTORY_QUERY_POLICY = {
   refetchOnWindowFocus: false,
   staleTime: 5 * 60 * 1_000,
+  gcTime: 15 * 60_000,
 } as const;
 
 export function useThreadHistory(
@@ -4546,6 +4547,7 @@ export function useInfiniteThreads(
     getNextPageParam: (lastPage, allPages) =>
       getInfiniteThreadsNextPageParam(lastPage, allPages),
     select: selectInfiniteThreads,
+    gcTime: 15 * 60_000,
     // The workspace sidebar outlives the stream when the user opens another
     // chat. Refresh its shared list, not one runs endpoint per sidebar row.
     refetchInterval: (query) =>
@@ -4598,6 +4600,7 @@ export function useThreadMetadata(
   const apiClient = getAPIClient(isMock);
   return useQuery<AgentThread | null>({
     queryKey: ["thread", "metadata", threadId, isMock],
+    gcTime: 15 * 60_000,
     queryFn: async () => {
       if (!threadId) {
         return null;

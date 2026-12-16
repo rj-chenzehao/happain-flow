@@ -1,9 +1,12 @@
 """The directory is data; installation identity and execution are not display names."""
 
+import json
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
 
+from deerflow.capabilities import catalog as catalog_module
 from deerflow.capabilities.catalog import load_catalog
 from deerflow.capabilities.runtime import filter_mcp_plugins, installation_id
 from deerflow.config.extensions_config import ExtensionsConfig
@@ -44,12 +47,41 @@ def test_agent_selection_filters_by_source_not_tool_name():
 
 def test_duplicate_manifest_ids_fail_instead_of_shadowing(tmp_path):
     manifest = load_catalog()[0].model_dump()
-    import json
 
     source = tmp_path / "catalog.json"
     source.write_text(json.dumps([manifest, manifest]))
     with pytest.raises(ValueError, match="Duplicate"):
         load_catalog(source)
+
+
+def test_builtin_catalog_cache_reloads_and_isolates_concurrent_callers(tmp_path, monkeypatch):
+    manifest = load_catalog()[0].model_dump()
+    source = tmp_path / "builtin.json"
+    source.write_text(json.dumps([manifest]), encoding="utf-8")
+    read_catalog = catalog_module._read_catalog
+    reads = []
+
+    def record_read(path):
+        reads.append(path)
+        return read_catalog(path)
+
+    monkeypatch.setattr(catalog_module, "_BUILTIN_CATALOG", source)
+    monkeypatch.setattr(catalog_module, "_read_catalog", record_read)
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        results = list(executor.map(lambda _: load_catalog(), range(4)))
+    assert reads == [source]
+    results[0][0].config_schema["type"] = "changed"
+    assert results[1][0].config_schema["type"] == manifest["config_schema"]["type"]
+    assert load_catalog()[0].config_schema == manifest["config_schema"]
+
+    manifest["version"] = "revision-with-different-size"
+    source.write_text(json.dumps([manifest]), encoding="utf-8")
+    assert load_catalog()[0].version == manifest["version"]
+    assert reads == [source, source]
+
+    source.write_text("invalid JSON", encoding="utf-8")
+    with pytest.raises(json.JSONDecodeError):
+        load_catalog()
 
 
 @pytest.mark.asyncio

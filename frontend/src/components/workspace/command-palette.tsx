@@ -37,7 +37,7 @@ import {
 import { useWorkspaceSearch } from "@/core/search/hooks";
 import { useGlobalShortcuts } from "@/hooks/use-global-shortcuts";
 
-import { useSettingsDialog } from "./settings";
+import { useSettingsDialog } from "./settings/settings-dialog-store";
 
 export function CommandPalette() {
   const { t } = useI18n();

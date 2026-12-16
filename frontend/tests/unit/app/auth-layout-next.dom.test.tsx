@@ -117,7 +117,9 @@ describe("auth routes with a signed-in session", () => {
         <AuthCallbackPage />,
       );
 
-      await waitFor(() => expect(replace).toHaveBeenCalledWith("/workspace"));
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledWith("/workspace/chats/new"),
+      );
       expect(replace).toHaveBeenCalledTimes(1);
     },
   );
@@ -129,7 +131,9 @@ describe("auth routes with a signed-in session", () => {
 
       await renderAuthRoute({ tag: "authenticated", user }, <LoginPage />);
 
-      await waitFor(() => expect(replace).toHaveBeenCalledWith("/workspace"));
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledWith("/workspace/chats/new"),
+      );
       expect(replace).toHaveBeenCalledTimes(1);
     },
   );

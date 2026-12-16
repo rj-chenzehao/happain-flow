@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.gateway import capabilities
+from app.gateway import capabilities, openmotion
 from app.gateway.deps import get_config
 from app.gateway.routers import capabilities as router
 from app.gateway.routers import mcp
@@ -84,6 +84,39 @@ def test_only_admin_may_install_and_bad_configuration_is_422(capability_client):
     assert invalid.status_code == 422
     assert "invalid-secret" not in invalid.text
     assert path.read_bytes() == before
+
+
+def test_openmotion_uses_operator_launcher_and_can_be_disabled(capability_client, tmp_path, monkeypatch):
+    client, path = capability_client
+    node = tmp_path / "node"
+    script = tmp_path / "openmotion.mjs"
+    node.touch()
+    monkeypatch.setenv("HAPPAIN_OPENMOTION_NODE", str(node))
+    monkeypatch.setenv("HAPPAIN_OPENMOTION_LAUNCHER", str(script))
+    base = {"plugin_id": "openmotion"}
+    response = client.post("/api/capabilities/installations", json=base)
+    assert response.status_code == 503
+    assert response.json()["detail"] == "openmotion_launcher_missing"
+    script.touch()
+    rejected = client.post("/api/capabilities/installations", json={**base, "configuration": {"command": "browser-provided"}})
+    assert rejected.status_code == 422
+    assert client.post("/api/capabilities/installations", json=base, headers={"test-role": "user"}).status_code == 403
+    result = client.post("/api/capabilities/installations", json=base)
+    assert result.status_code == 200, result.text
+    (installed,) = result.json()["items"]
+    key = installed["id"]
+    status_url = f"/api/capabilities/openmotion/{key}/test"
+    assert client.post(status_url, headers={"test-role": "user"}).status_code == 403
+    raw = json.loads(path.read_text())["mcpServers"]["openmotion"]
+    assert raw["operator_only_tools"] is True
+    assert raw["type"] == "stdio"
+    assert raw["args"] == [str(script)]
+    assert openmotion._connection(key)[1]["command"] == str(node)
+    result = client.put("/api/mcp/config/server", json={"server_name": "openmotion", "server": {**raw, "enabled": False}})
+    assert result.status_code == 200, result.text
+    disabled = client.post(status_url)
+    assert disabled.status_code == 409
+    assert disabled.json()["detail"] == "openmotion_connection_disabled"
 
 
 def test_adapter_failure_is_isolated_and_lark_configured_is_not_verified(capability_client, monkeypatch):

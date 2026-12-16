@@ -28,6 +28,7 @@ export interface NavGateContext {
   staticMode: boolean;
   agentsEnabled: boolean;
   assetsEnabled: boolean;
+  thesisAdminEnabled?: boolean;
 }
 
 export interface NavLayout {
@@ -51,6 +52,7 @@ export const DEFAULT_NAV_LAYOUT: NavLayout = {
     "scheduled-tasks",
     "usage",
     "capabilities",
+    "admin-center",
   ],
   more: [],
 };

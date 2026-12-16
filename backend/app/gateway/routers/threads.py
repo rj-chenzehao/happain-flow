@@ -101,9 +101,9 @@ from deerflow.runtime.goal_synthesis import (
 )
 from deerflow.runtime.journal import build_branch_history_seed_events
 from deerflow.runtime.run_origin import DEERFLOW_ORIGIN_KEY, admit_origin
+from deerflow.runtime.runs.history_metadata import RUN_MESSAGE_IDS_METADATA_KEY, valid_duration_entry, valid_run_message_id_entry
 from deerflow.runtime.runs.manager import ConflictError, RunRecord
 from deerflow.runtime.runs.schemas import LatestRunStatus, ThreadExecutionStatus
-from deerflow.runtime.runs.worker import RUN_MESSAGE_IDS_METADATA_KEY, valid_duration_entry, valid_run_message_id_entry
 from deerflow.runtime.secret_context import redact_metadata_secrets
 from deerflow.runtime.serialization import serialize_lc_object
 from deerflow.runtime.user_context import get_effective_user_id
@@ -1519,8 +1519,10 @@ async def search_threads(body: ThreadSearchRequest, request: Request) -> list[Th
     except InvalidMetadataFilterError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     thread_ids = [r["thread_id"] for r in rows]
-    unread_ids = await _unread_thread_ids(request, thread_ids)
-    latest = await _latest_run_statuses(request, thread_ids)
+    unread_ids, latest = await asyncio.gather(
+        _unread_thread_ids(request, thread_ids),
+        _latest_run_statuses(request, thread_ids),
+    )
     return [
         ThreadResponse(
             thread_id=r["thread_id"],

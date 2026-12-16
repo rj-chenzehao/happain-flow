@@ -1042,8 +1042,15 @@ must share the configured issuer origin. For explicitly trusted private MCP or
 issuer addresses, set `allow_private_addresses: true` in `user_oauth`; both
 origins still require HTTPS. Local browser callbacks may use loopback HTTP.
 
+For a local Gateway whose upstream is reachable through a trusted local proxy,
+set `user_oauth.proxy_url` to its loopback HTTP address, such as
+`http://127.0.0.1:7897`. The proxy resolves upstream DNS. Gateway still checks
+the configured resource and issuer destinations and verifies upstream TLS.
+
 Sign in and open **Capability Center → Tools & integrations → My MCP connections** to connect
-or disconnect your account. Browsing and invoking the tools uses your upstream
+or disconnect your account. The provider opens in a separate window and the
+original Capability Center refreshes the connection status after the callback.
+Browsing and invoking the tools uses your upstream
 permissions. An existing conversation picks up the connection on the next
 run. Disconnect takes effect before the next dispatch, including in existing
 runs on another Gateway. A request already accepted by the remote server

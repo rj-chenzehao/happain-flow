@@ -27,7 +27,7 @@ import {
 import { useI18n } from "@/core/i18n/hooks";
 
 import { GithubIcon } from "./github-icon";
-import { useSettingsDialog } from "./settings";
+import { useSettingsDialog } from "./settings/settings-dialog-store";
 import { useWorkspaceSidebarExpanded } from "./workspace-sidebar-frame";
 
 function NavMenuButtonContent({

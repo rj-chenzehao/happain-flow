@@ -6,7 +6,6 @@ import {
   PenLineIcon,
   ShapesIcon,
   SparklesIcon,
-  VideoIcon,
 } from "lucide-react";
 
 import { bundledCopy } from "@/core/extensions/documentation";
@@ -781,11 +780,6 @@ export const zhCN: Translations = {
         icon: ImageIcon,
       },
       {
-        suggestion: "视频",
-        prompt: "生成一个关于[主题]的视频",
-        icon: VideoIcon,
-      },
-      {
         type: "separator",
       },
       {
@@ -830,6 +824,7 @@ export const zhCN: Translations = {
     agents: "智能体",
     scheduledTasks: "定时任务",
     assets: "资产中心",
+    adminCenter: "管理中心",
     featureDisabledTooltip: "功能未启用",
     more: "更多",
     customize: "自定义菜单栏",

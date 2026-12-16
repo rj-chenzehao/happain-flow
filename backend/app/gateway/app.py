@@ -48,6 +48,7 @@ from app.gateway.routers import (
     mcp_user_oauth,
     memory,
     models,
+    music_creator,
     personal_mcp,
     plugins,
     project_documents,
@@ -68,6 +69,7 @@ from app.gateway.routers import (
     trash,
     uploads,
     user_preferences,
+    video_creator,
     voice_input,
 )
 from app.gateway.trace_middleware import TraceMiddleware
@@ -1015,7 +1017,8 @@ async def _gateway_lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             if workers is not None:
                 workers.start_recovery()
                 set_coordination_task_runtime(workers)
-            yield
+            async with video_creator.lifecycle(app):
+                yield
         finally:
             if workers is not None:
                 set_coordination_task_runtime(None)
@@ -1453,6 +1456,8 @@ This gateway provides runtime endpoints for agent runs plus custom endpoints for
     # Artifacts API is mounted at /api/threads/{thread_id}/artifacts
     app.include_router(artifacts.router)
     app.include_router(assets.router)
+    app.include_router(video_creator.router)
+    app.include_router(music_creator.router)
 
     # Browser API is mounted at /api/threads/{thread_id}/browser
     app.include_router(browser.router)

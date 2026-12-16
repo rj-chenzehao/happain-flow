@@ -9,6 +9,7 @@ from uuid import uuid4
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError
 
+from app.gateway import openmotion
 from app.gateway.deps import get_current_user_from_request, is_admin_user
 from app.gateway.routers import integrations, mcp, skills
 from deerflow.capabilities.business import connection_config
@@ -161,6 +162,17 @@ class MCPAdapter:
             await mcp.create_mcp_servers(context.request, body)
 
 
+class OpenMotionAdapter(MCPAdapter):
+    async def list_installations(self, context: AdapterContext) -> list[CapabilityInstallation]:
+        return [item.model_copy(update={"adapter": "openmotion"}) for item in await super().list_installations(context) if item.plugin_id == openmotion.PLUGIN_ID]
+
+    async def install(self, context: AdapterContext, manifest: PluginManifest, name: str, configuration: dict[str, Any]) -> None:
+        if context.scope != "deployment" or configuration or name not in {"", openmotion.PLUGIN_ID}:
+            raise HTTPException(422, "openmotion_uses_operator_launcher")
+        definition = await asyncio.to_thread(openmotion.launcher)
+        await super().install(context, manifest, openmotion.PLUGIN_ID, {**definition, "enabled": True})
+
+
 class BusinessAdapter(MCPAdapter):
     """Build only bundled providers; reuse the MCP store, lifecycle and discovery."""
 
@@ -283,6 +295,7 @@ class AdapterRegistry:
 
 registry = AdapterRegistry()
 registry.register("mcp", MCPAdapter())
+registry.register("openmotion", OpenMotionAdapter())
 registry.register("business", BusinessAdapter())
 registry.register("lark", LarkAdapter())
 registry.register("skills", SkillAdapter())

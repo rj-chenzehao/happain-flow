@@ -12,7 +12,7 @@ const artifactsMockState = rs.hoisted(() => ({
   autoSelect: false,
 }));
 
-rs.mock("@/components/workspace/artifacts", () => ({
+rs.mock("@/components/workspace/artifacts/context", () => ({
   useArtifacts: () => ({
     artifacts: [],
     setArtifacts: () => undefined,
