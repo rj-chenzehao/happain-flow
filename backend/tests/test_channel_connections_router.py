@@ -85,6 +85,12 @@ def _make_app(
     return app
 
 
+def test_catalog_exposes_only_the_four_supported_channels():
+    from app.channels.catalog import CHANNEL_DEFINITIONS
+
+    assert set(CHANNEL_DEFINITIONS) == {"feishu", "wecom", "wechat", "qq"}
+
+
 def _channels(app) -> dict:
     """The channel configs the router serves now: config.yaml ``channels`` with the runtime store overlaid."""
     from deerflow.config.app_config import get_app_config

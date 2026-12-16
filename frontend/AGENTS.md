@@ -60,9 +60,10 @@ through `scripts/pnpm.py`.
 
 ## Environment
 
-- **Leave `NEXT_PUBLIC_BACKEND_BASE_URL` and `NEXT_PUBLIC_LANGGRAPH_BASE_URL`
-  unset** for `make dev` and Docker. Nginx serves `/api/langgraph/*` and rewrites
-  it to the Gateway routes. Set them only to reach a Gateway directly.
+- **Use the development launcher for direct Gateway access.**
+  `python scripts/dev.py frontend` sets REST and LangGraph endpoints together.
+  The bundled proxy used by `make dev` and Docker supplies those routes when
+  both public URL variables are unset.
 - **Development access from another host needs `DEER_FLOW_DEV_ALLOWED_ORIGINS`.**
   Without it Next.js answers `/_next/*` with 403, the page does not hydrate, and
   login appears broken. Production ignores the setting.

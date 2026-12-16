@@ -500,19 +500,9 @@ for (const locale of ["en-US", "zh-CN"]) {
         ? "从 LightRAG 检索文档与实体关系，并使用统一的来源引用。"
         : "Retrieve documents and entity relations from LightRAG with shared source citations.",
     );
-    const weknoraTitle = zh
-      ? "WeKnora 知识检索"
-      : "WeKnora knowledge retrieval";
-    const weknora = page.getByRole("article").filter({ hasText: weknoraTitle });
-    await expect(weknora).toHaveCount(1);
-    await expect(weknora).toContainText(
-      zh
-        ? "检索 WeKnora 知识库和所选文档，并展示来源引用。"
-        : "Search WeKnora knowledge bases and selected documents with source citations.",
-    );
-    await weknora
+    await lightrag
       .getByRole("button", {
-        name: zh ? `查看 ${weknoraTitle}` : `View ${weknoraTitle}`,
+        name: zh ? "查看 LightRAG" : "View LightRAG",
         exact: true,
       })
       .click();
@@ -520,15 +510,12 @@ for (const locale of ["en-US", "zh-CN"]) {
       page.getByRole("link", {
         name: zh ? "阅读使用说明" : "Read the guide",
       }),
-    ).toHaveAttribute("href", /deerflow-extension-weknora#readme$/);
+    ).toHaveAttribute("href", /deerflow-extension-lightrag#readme$/);
     await expect(
       page.getByRole("heading", {
         name: zh ? "使用前准备" : "Before you start",
       }),
     ).toBeVisible();
-    await expect(page.getByRole("article")).toContainText(
-      zh ? "管理员已配置连接" : "administrator-configured connection",
-    );
     await page
       .getByRole("button", {
         name: zh ? "全部扩展" : "All extensions",

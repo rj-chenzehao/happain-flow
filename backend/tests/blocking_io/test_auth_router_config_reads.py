@@ -23,7 +23,6 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 import pytest_asyncio
-from blockbuster import BlockingError
 from fastapi import FastAPI
 
 from app.gateway.routers import auth as auth_router
@@ -89,12 +88,6 @@ async def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, local_provider
         reset_extensions_config()
 
 
-async def test_register_reads_registration_gate_off_the_loop(client: httpx.AsyncClient, local_provider: AsyncMock) -> None:
-    response = await client.post("/api/v1/auth/register", json={"email": "new@example.com", "password": "Str0ng!Passw0rd#2026"})
-
-    assert response.status_code == 403
-    assert response.json()["detail"]["code"] == "registration_disabled"
-    local_provider.create_user.assert_not_called()
 
 
 async def test_setup_status_reads_registration_gate_off_the_loop(client: httpx.AsyncClient) -> None:
@@ -102,33 +95,3 @@ async def test_setup_status_reads_registration_gate_off_the_loop(client: httpx.A
 
     assert response.status_code == 200
     assert response.json() == {"needs_setup": True, "registration_enabled": False}
-
-
-async def test_providers_reads_oidc_config_off_the_loop(client: httpx.AsyncClient) -> None:
-    response = await client.get("/api/v1/auth/providers")
-
-    assert response.status_code == 200
-    assert response.json() == {"providers": [{"id": "corp", "display_name": "Corp SSO", "type": "oidc"}]}
-
-
-async def test_oauth_login_reads_oidc_config_off_the_loop(client: httpx.AsyncClient) -> None:
-    # An unconfigured provider is rejected right after the config read, before
-    # any discovery request to the IdP.
-    response = await client.get("/api/v1/auth/oauth/other")
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Unknown SSO provider: other"
-
-
-async def test_oauth_callback_reads_oidc_config_off_the_loop(client: httpx.AsyncClient) -> None:
-    response = await client.get("/api/v1/auth/callback/corp", params={"error": "access_denied"})
-
-    assert response.status_code == 302
-    assert response.headers["location"].startswith("https://deerflow.example.com/")
-
-
-@pytest.mark.parametrize("read", [auth_router._local_registration_enabled, get_app_config], ids=["registration", "app-config"])
-async def test_blocking_probe_inline_config_read_actually_trips_the_gate(client: httpx.AsyncClient, read) -> None:
-    """Meta-check: the same reads inline on the loop are caught by the gate."""
-    with pytest.raises(BlockingError):
-        read()

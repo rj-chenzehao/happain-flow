@@ -12,7 +12,6 @@ function ctx(overrides: Partial<NavGateContext> = {}): NavGateContext {
     user: null,
     staticMode: false,
     agentsEnabled: true,
-    assetsEnabled: false,
     ...overrides,
   };
 }
@@ -96,11 +95,14 @@ test("agents is shown disabled while the api flag is off", () => {
   expect(agents?.isDisabled?.(ctx())).toBe(false);
 });
 
-test("asset center is visible only when the asset API grants access", () => {
+test("asset center is visible to signed-in users outside the static demo", () => {
   const assets = NAV_ITEMS.find((item) => item.key === "assets");
 
   expect(assets?.isEnabled?.(ctx())).toBe(false);
-  expect(assets?.isEnabled?.(ctx({ assetsEnabled: true }))).toBe(true);
+  expect(assets?.isEnabled?.(ctx({ user: userWithoutRuns }))).toBe(true);
+  expect(
+    assets?.isEnabled?.(ctx({ user: userWithoutRuns, staticMode: true })),
+  ).toBe(false);
 });
 
 test("administration requires thesis access and is hidden in static mode", () => {

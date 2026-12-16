@@ -6,9 +6,7 @@ backend in the new five-stage follow-up to #6269, after #7171 and #7293.
 
 ## Verified behavior
 
-The new backend tests use real SQLite and FastAPI routing. The management bridge
-also exercises the existing WeKnora adapter through `httpx.MockTransport` with
-synthetic resources and responses. It does not contact a real WeKnora service.
+The backend tests use real SQLite and FastAPI routing with test management providers.
 
 - Four-level spaces, inherited defaults, explicit sharing, exact member roles,
   administrator-only policy changes and restart persistence.
@@ -31,24 +29,11 @@ synthetic resources and responses. It does not contact a real WeKnora service.
 
 ## Passing checks
 
-From `backend/`, the final combined regression command passed **272 tests**:
+Run the platform, management and blocking-I/O suites from the repository root.
 
 ```sh
-uv run pytest tests/test_extension_route_principal.py tests/test_extension_gateway_wiring.py tests/test_extension_registry.py tests/test_plugin_targets.py tests/test_knowledge_platform_extension.py tests/test_knowledge_management_extension.py tests/blocking_io/test_knowledge_platform_extension.py tests/blocking_io/test_knowledge_management_extension.py tests/test_agent_guidance_check.py -q --tb=short
+uv run --no-sync --project backend pytest backend/tests/test_knowledge_platform_extension.py backend/tests/test_knowledge_management_extension.py backend/tests/blocking_io/test_knowledge_platform_extension.py -q --override-ini=addopts=
 ```
-
-This includes **32 new platform tests and one strict blocking-I/O test**. Backend
-`ruff check .` and `ruff format --check .` passed, as did Ruff on both example
-packages. `python scripts/check_agent_guidance.py` reported 0 errors and 15 existing
-soft budget warnings. Both extension wheels passed `scripts/check_extension.py`.
-
-The real `ExtensionManager.install(..., yes=True)` source-snapshot workflow also
-installed management and platform, in that order, into a separate temporary
-project and virtual environment with extension-api 0.2.9. Installed entry points
-loaded successfully: both were inert by default; enabling the management
-namespace without direct routes and then platform registered both namespaces,
-nine platform routes and a policy that survived reopening its SQLite store.
-The probe used the real WeKnora factory but made no upstream requests.
 
 Frontend `pnpm check`, formatting checks for changed files and the extension
 catalog unit suite passed (**10 tests**). A production build passed using

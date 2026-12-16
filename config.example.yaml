@@ -3051,6 +3051,7 @@ database:
   backend: sqlite
   sqlite_dir: .deer-flow/data
 
+
 # ============================================================================
 # Inbound webhook dedupe storage (cross-pod redelivery dedup — issue #4120)
 # ============================================================================
@@ -3105,6 +3106,14 @@ database:
   #                           # thread-delete purge fails (purge itself is immediate).
   #                           # 0 explicitly disables expiry (redis maxmemory only)
   #   key_prefix: ""          # default: hash of the database identity
+
+assets:
+  # 私有素材库使用 R2。S3 凭证从 Git 忽略的 .env.r2 或 Gateway 环境加载。
+  enabled: false
+  bucket: ""
+  prefix: happain-flow/assets/
+  region: auto
+  endpoint: ""
 
 # ============================================================================
 # Run Events Configuration
@@ -3415,29 +3424,13 @@ run_ownership:
 #   # owner (an invalid connect code). Restart-required.
 #   notification_locale: en-US
 #
-#   telegram:
-#     enabled: false
-#     bot_username: $TELEGRAM_BOT_USERNAME
-#
-#   slack:
-#     enabled: false
-#
-#   discord:
-#     enabled: false
-#
 #   feishu:
-#     enabled: false
-#
-#   dingtalk:
 #     enabled: false
 #
 #   wechat:
 #     enabled: false
 #
 #   wecom:
-#     enabled: false
-#
-#   buzz:
 #     enabled: false
 #
 #   qq:
@@ -3523,18 +3516,6 @@ run_ownership:
 #                                            # (separate from event subscriptions) and
 #                                            # publishing a new app version
 #
-#   slack:
-#     enabled: false
-#     bot_token: $SLACK_BOT_TOKEN     # xoxb-...
-#     app_token: $SLACK_APP_TOKEN     # xapp-... (Socket Mode)
-#     allowed_users: []               # Slack user IDs, e.g. U123456; empty or blank allows all; a single ID is one entry; non-empty lists with no valid ID fail closed
-#
-#   telegram:
-#     enabled: false
-#     bot_token: $TELEGRAM_BOT_TOKEN
-#     allowed_users: []               # numeric user IDs, not @usernames; empty = allow all
-#     rich_messages: false             # Bot API 10.1 Rich Messages for final Markdown responses
-#
 #   wechat:
 #     enabled: false
 #     bot_token: $WECHAT_BOT_TOKEN
@@ -3595,45 +3576,12 @@ run_ownership:
 #     # if WeCom rotates to a new COS account or media is routed through a proxy.
 #     allowed_media_hosts: []
 #
-#   dingtalk:
-#     enabled: false
-#     client_id: $DINGTALK_CLIENT_ID
-#     client_secret: $DINGTALK_CLIENT_SECRET
-#     allowed_users: []               # staff IDs (senderStaffId); empty or blank allows all; quote IDs with leading zeros; non-empty lists with no valid ID fail closed
-#     card_template_id: ""            # Optional: AI Card template ID for streaming updates
-#
 #   # Discord joins as a bot; requires the `discord` dependency extra
 #   # (uv sync --extra discord) for discord.py.
-#   discord:
-#     enabled: false
-#     bot_token: $DISCORD_BOT_TOKEN
-#     # Allowed guild IDs: one positive numeric ID (quoted or unquoted) or a YAML list.
-#     # Unset, null, [], or a blank string allows all guilds.
-#     # Invalid entries are ignored with a warning. Any other configured value
-#     # with no valid ID denies every guild and logs an error.
-#     allowed_guilds: []
-#     mention_only: false             # If true, only respond when the bot is mentioned
-#     # Channel IDs exempt from mention_only: one ID (quoted or unquoted) or a YAML list.
-#     # Empty = no exemptions; mention_only applies to every channel when enabled.
-#     allowed_channels: []
-#     thread_mode: false               # If true, group a channel conversation into a thread
-#
 #   # Buzz (https://github.com/block/buzz) — Nostr-relay team workspace.
 #   # DeerFlow joins as a member identity; generate a keypair and register it as
 #   # a relay member, then @mention or DM DeerFlow in Buzz. Requires the `buzz`
 #   # dependency extra (uv sync --extra buzz).
-#   buzz:
-#     enabled: false
-#     relay_url: wss://buzz.example.com
-#     private_key: $BUZZ_PRIVATE_KEY        # hex or nsec1…
-#     allowed_users: []                     # pubkeys (hex or npub) allowed to trigger runs:
-#                                           # one pubkey (hex or npub) or a YAML list.
-#                                           # DENY-BY-DEFAULT (unlike other channels): empty
-#                                           # means nobody, and DeerFlow logs a startup warning.
-#     require_mention: true                 # @mention needed in channels
-#     mention_free_channels: []             # Channel UUIDs that respond to every message:
-#                                           # one UUID (quoted or unquoted) or a YAML list.
-
 # ============================================================================
 # Guardrails Configuration
 # ============================================================================
@@ -3883,40 +3831,12 @@ authorization:
 #   burst_retry_base_delay_ms: 5000
 
 # ============================================================================
-# SSO / OIDC Authentication (optional)
-# ============================================================================
-# Enable SSO login via any OIDC-compatible provider (Keycloak, Google, Azure AD, Okta, etc.).
-# When enabled, the login page will show SSO buttons alongside the standard email/password form.
-#
-# Provider configuration:
-#   - issuer:      The OIDC issuer URL (e.g. https://keycloak.example.com/realms/deerflow)
-#   - client_id:   OAuth2 client ID from the provider
-#   - client_secret: OAuth2 client secret ($ENV_VAR references supported)
-#   - redirect_uri: Callback URL. In production, this must match what you configure in
-#                   the provider. Defaults to a self-derived URL in development.
-#
-# Keycloak setup:
-#   1. Create a client with type "confidential" and Standard Flow enabled
-#   2. Add Valid Redirect URI: http://localhost:8001/api/v1/auth/callback/keycloak
-#   3. Add Web Origin: http://localhost:8001 (or your frontend origin)
+# Local administrator sign-in
+# Initialize one account through the setup page on first launch.
 
-# ============================================================================
-# Local (email/password) authentication
-# ============================================================================
-# Self-registration via POST /api/v1/auth/register is open by default: anyone
-# who can reach the Gateway may create a regular user account.
-#
-# The OIDC provisioning policy below (allowed_email_domains, require_verified_email,
-# auto_create_users) is enforced only in the SSO callback. It does NOT constrain local
-# registration, so on an SSO-provisioned deployment leaving this open lets a visitor
-# create an account outside that policy. Set allow_registration: false there.
-#
-# The first admin account is always created through /initialize regardless of this
-# setting, so turning it off cannot lock you out of a fresh install.
-
-# auth:
-#   local:
-#     allow_registration: false
+auth:
+  local:
+    allow_registration: false
 #     # Login throttling per client IP. The client IP is X-Real-IP from a
 #     # proxy listed in AUTH_TRUSTED_PROXIES (the Docker stack trusts its
 #     # bundled nginx), else the TCP peer. Raise max_login_attempts when many
@@ -3947,37 +3867,6 @@ authorization:
 #     #             start when the configured database's engine is unavailable.
 #     # throttle_storage: auto
 #
-#   oidc:
-#     enabled: true
-#     # Base URL of the frontend, used for redirects after SSO callback.
-#     # In production behind a reverse proxy, set this to the public frontend URL
-#     # (e.g. https://deerflow.example.com). In development, leave unset.
-#     # frontend_base_url: http://localhost:3000
-#     providers:
-#       keycloak:
-#         display_name: Keycloak
-#         issuer: https://keycloak.example.com/realms/deerflow
-#         client_id: deerflow
-#         client_secret: $KEYCLOAK_CLIENT_SECRET
-#         # Optional: explicitly set the callback URL.
-#         # redirect_uri: https://deerflow.example.com/api/v1/auth/callback/keycloak
-#         scopes:
-#           - openid
-#           - email
-#           - profile
-#         token_endpoint_auth_method: client_secret_post
-#
-#         # User provisioning settings (safe defaults shown below):
-#         auto_create_users: true          # Auto-create DeerFlow account on first SSO login
-#         require_verified_email: true     # Reject SSO logins without verified email
-#         # allowed_email_domains:          # Restrict to specific email domains
-#         #   - example.com
-#         admin_emails: []                 # Auto-grant admin role to these emails
-#
-#         # Security features (enabled by default):
-#         pkce_enabled: true               # PKCE (S256) for authorization code flow
-#         nonce_enabled: true              # Nonce validation in ID tokens
-
 # --- Plugins ----------------------------------------------------------------
 # Extension packages, loaded once at startup in the order listed here. Each
 # entry names an install entry point as "module.path:install"; the `config`

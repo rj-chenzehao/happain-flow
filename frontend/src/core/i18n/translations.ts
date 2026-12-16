@@ -1,11 +1,5 @@
-import type { Locale } from "./locale";
-import type { Translations } from "./locales";
+import { zhCN } from "./locales/zh-CN";
 
-const translationLoaders: Record<Locale, () => Promise<Translations>> = {
-  "en-US": async () => (await import("./locales/en-US")).enUS,
-  "zh-CN": async () => (await import("./locales/zh-CN")).zhCN,
-};
-
-export async function loadTranslations(locale: Locale): Promise<Translations> {
-  return await translationLoaders[locale]();
+export async function loadTranslations(_locale?: string) {
+  return zhCN;
 }

@@ -36,6 +36,7 @@ import {
   ArtifactFilePreview,
   formatArtifactBytes,
 } from "@/components/workspace/artifacts/artifact-file-preview";
+import { SaveToAssetsButton } from "@/components/workspace/assets/save-button";
 import { getTabularDelimiter } from "@/core/artifacts/preview";
 import {
   resolveArtifactOpenURL,
@@ -472,6 +473,9 @@ function ProjectDocumentRow({
             {t.common.download}
           </a>
         </Button>
+        <SaveToAssetsButton
+          path={`/api/projects/${encodeURIComponent(project.id)}/documents/${encodeURIComponent(document.id)}/save-to-assets`}
+        />
         <Button variant="ghost" size="sm" onClick={onAttach}>
           <Paperclip className="size-4" />
           {t.projects.attachToThread}

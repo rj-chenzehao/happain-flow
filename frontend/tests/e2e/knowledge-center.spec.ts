@@ -13,7 +13,7 @@ const assetRoot = path.resolve(
 );
 const resource = {
   resource_id: "resource-a",
-  provider: "weknora",
+  provider: "fixture",
   connection_id: "local",
   native_base_id: "Team handbook",
   dataset_id: "wk1_fixture",
@@ -31,7 +31,7 @@ const resource = {
 };
 const result = {
   version: 1,
-  provider: "weknora",
+  provider: "fixture",
   connection_id: "local",
   dataset_id: "wk1_fixture",
   document_id: "doc-1",

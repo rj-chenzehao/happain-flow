@@ -239,7 +239,6 @@ export const enUS: Translations = {
       ),
       lightrag: bundledCopy("deerflow-extension-lightrag", "en-US"),
       runPostmortem: bundledCopy("deerflow-extension-run-postmortem", "en-US"),
-      weknora: bundledCopy("deerflow-extension-weknora", "en-US"),
       example: bundledCopy("deerflow-extension-example", "en-US"),
     },
     pageUnavailable: "Extension page unavailable",
@@ -610,6 +609,42 @@ export const enUS: Translations = {
     truncatedUnavailable: "Diff omitted because the change set is too large.",
     symlinkUnavailable: "Symlink change. Diff unavailable.",
     truncatedSummary: "Some changes were truncated.",
+  },
+
+  creator: {
+    label: "Creation modes",
+    video: "Create video",
+    videoTopic: "Video topic",
+    videoForm: {
+      bgm: "Background music",
+      chooseBgm: "Choose music",
+      savedBgm: "Previously selected track",
+      uploadBgm: "Upload background music",
+      assetLibrary: "Choose from asset library",
+      analyzing: "Analyzing background music…",
+      reloadBgm: "Reload music list",
+      ratio: "Aspect ratio",
+      portrait: "Portrait 9:16",
+      landscape: "Landscape 16:9",
+      duration: "Duration",
+      custom: "Custom",
+      seconds: "Custom seconds",
+      listen: "Listen to background music",
+      topicPlaceholder: "Describe the video you want to make…",
+      close: "Exit video mode",
+    },
+    music: "Create music",
+    musicTitle: "Title",
+    musicStyle: "Music style",
+    thesis: "Thesis project development",
+    checking: "Checking service availability…",
+    unavailable:
+      "The service is unavailable. Check its configuration and retry.",
+    ownerRequired: "Sign in as an administrator to submit.",
+    accessDenied: "This account does not have permission to submit.",
+    thesisUnavailable:
+      "The thesis service is unavailable. Check that the extension is installed and enabled on the Gateway.",
+    retry: "Check again",
   },
 
   // Input Box
@@ -1847,13 +1882,7 @@ export const enUS: Translations = {
 
   // Workspace
   workspace: {
-    officialWebsite: "DeerFlow's official website",
     githubTooltip: "DeerFlow on GitHub",
-    settingsAndMore: "Settings and more",
-    visitGithub: "DeerFlow on GitHub",
-    reportIssue: "Report an issue",
-    contactUs: "Contact us",
-    about: "About DeerFlow",
     logout: "Log out",
     gatewayUnavailable: "Gateway is temporarily unavailable.",
     gatewayUnavailableRetrying: "Retrying in the background…",
@@ -2505,7 +2534,6 @@ export const enUS: Translations = {
       memory: "Memory",
       subagents: "Subagents",
       notification: "Notification",
-      about: "About",
     },
     memory: {
       title: "Memory",
@@ -2589,6 +2617,12 @@ export const enUS: Translations = {
       },
     },
     appearance: {
+      fontSize: {
+        title: "Text size",
+        small: "Small",
+        standard: "Standard",
+        large: "Large",
+      },
       themeTitle: "Theme",
       themeDescription:
         "Choose how the interface follows your device or stays fixed.",

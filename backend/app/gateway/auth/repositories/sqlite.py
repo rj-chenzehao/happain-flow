@@ -276,12 +276,17 @@ class SQLiteUserRepository(UserRepository):
         """
         async with self._sf() as session:
             await self._serialize_first_admin_claim(session)
-            admin_count = await session.scalar(select(func.count()).select_from(UserRow).where(UserRow.system_role == "admin"))
+            admin_count = await session.scalar(select(func.count()).select_from(UserRow).where(UserRow.system_role == "admin", UserRow.password_hash.is_not(None)))
             if admin_count:
                 return None
             await self._insert_user(session, user)
             await session.commit()
         return user
+
+    async def get_primary_admin_id(self) -> str | None:
+        stmt = select(UserRow.id).where(UserRow.system_role == "admin", UserRow.password_hash.is_not(None)).order_by(UserRow.created_at, UserRow.id).limit(1)
+        async with self._sf() as session:
+            return await session.scalar(stmt)
 
     async def get_user_by_id(self, user_id: str) -> User | None:
         async with self._sf() as session:
@@ -436,7 +441,7 @@ class SQLiteUserRepository(UserRepository):
             return [self._row_to_user(row) for row in result]
 
     async def count_admin_users(self) -> int:
-        stmt = select(func.count()).select_from(UserRow).where(UserRow.system_role == "admin")
+        stmt = select(func.count()).select_from(UserRow).where(UserRow.system_role == "admin", UserRow.password_hash.is_not(None))
         async with self._sf() as session:
             return await session.scalar(stmt) or 0
 

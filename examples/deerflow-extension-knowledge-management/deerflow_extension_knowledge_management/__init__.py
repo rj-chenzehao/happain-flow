@@ -14,7 +14,7 @@ from .router import NAMESPACE, build_router
 class Settings(Model):
     enabled: bool = Field(default=False, strict=True)
     routes_enabled: bool = Field(default=True, strict=True)
-    provider_factory: str = "deerflow_extension_knowledge_management.weknora:WeKnoraManagement"
+    provider_factory: str | None = None
     provider_config: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -29,9 +29,11 @@ def install(registry, config):
     settings = Settings.model_validate(dict(config))
     if not settings.enabled:
         return
+    if settings.routes_enabled and not settings.provider_factory:
+        raise ValueError("Set provider_factory to an operator-installed management provider (module:factory)")
     if not registry.plugin(PluginContribution(namespace=NAMESPACE, title="Knowledge management", enabled=True, backend=(BackendAction("contract", describe_contract),))):
         raise RuntimeError("Host does not support knowledge management plugin admission")
-    if settings.routes_enabled:
+    if settings.routes_enabled and settings.provider_factory:
         # Executable factory paths are operator-owned configuration, never HTTP input.
         module, attribute = settings.provider_factory.split(":", 1)
         provider = getattr(import_module(module), attribute)(settings.provider_config)

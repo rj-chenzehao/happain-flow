@@ -104,17 +104,13 @@ Parsing remains strict and invalid skills stay unavailable to agents.
 
 ## Read-only knowledge sources
 
-Three retrieval tools can be configured independently in `tools[]`: document
-`knowledge_search`, published `knowledge_entries_search` through the
-[WeKnora plugin](https://github.com/deer-flow/deerflow-extension-weknora#readme), and
-`entity_relations_search` through the optional
-[LightRAG plugin](https://github.com/deer-flow/deerflow-extension-lightrag#readme). Remove a tool
-entry to disable it. They share scope admission, source validation, budgets and
-citation rendering. Wiki queries that return no pages retry up to four individual
-keywords within the same authorized base. Unsupported filters fail closed;
-multiple providers with different resource namespaces support only all/disabled scope. The new adapters
-have offline coverage and [local live validation](https://github.com/deer-flow/deerflow-extension-lightrag/blob/main/VALIDATION.md)
-with bge-m3 and GLM-5.3; see that record for coverage limits.
+Configure document `knowledge_search`, published-entry `knowledge_entries_search`
+and `entity_relations_search` independently in `tools[]`. Each tool requires a
+provider that advertises the corresponding operation. The optional
+[LightRAG plugin](https://github.com/deer-flow/deerflow-extension-lightrag#readme)
+provides document and relation retrieval. Remove a tool entry to disable it.
+All three share scope admission, source validation, budgets and citation
+rendering. Different provider resource namespaces support all or disabled scope.
 
 Configure `knowledge_search` with either
 `deerflow.community.ragflow.tools:knowledge_search_tool` or
@@ -156,19 +152,7 @@ are rejected without truncation.
 RAGFlow keeps its existing configuration and citations, and search-only
 Providers remain usable without a catalog or management page. See the
 [offline Provider example](https://github.com/deer-flow/deerflow-extension-knowledge#readme)
-for extension registration and configuration. The installable
-[WeKnora read-only extension](https://github.com/deer-flow/deerflow-extension-weknora#readme)
-targets WeKnora v0.8.3 and adds knowledge-base/document selection and shared
-retrieval citations. Configure explicit user-to-workspace credential bindings,
-or opt into shared read-only access for authenticated users without maintaining
-a user-ID list. Resource authorization remains with WeKnora. Follow the independent
-repository's configuration guide after installing its PyPI package.
-
-  Happain Flow administrators can enable the checkout's page-managed WeKnora
-  extension to configure the connection under **Settings → Knowledge** and
-  register embedding and rerank providers under **Settings → Models**. Defaults
-  apply to new bases created in Happain Flow. See the [page setup and deployment
-  instructions](../../examples/deerflow-extension-weknora/README.md#configure-weknora-from-happain-flow).
+for extension registration and configuration.
 
 The optional [knowledge platform extension](https://github.com/deer-flow/deerflow-extension-knowledge-platform#readme)
 adds connection policies, hierarchical spaces, members and explicit resource sharing.
@@ -183,12 +167,9 @@ complete document/task directories or Trace. Retrieval works without it.
 
 The optional [knowledge management extension](https://github.com/deer-flow/deerflow-extension-knowledge-management#readme)
 adds administrator-authorized file, URL and manual ingestion, processing status,
-reprocessing and cancellation through WeKnora. Parsing, indexing and optional
-Wiki/graph generation remain upstream. It is disabled by default, requires
-explicit resource/operation grants, and installs no management page. Its
-provider-independent API is covered by offline contract tests. Real ingestion,
-GLM-5.3/BGE integration, browser citation replay and observed limitations are
-recorded in the [acceptance report](https://github.com/deer-flow/deerflow-extension-knowledge-management/blob/main/VALIDATION.md).
+reprocessing and cancellation. Configure an operator-installed management provider
+with explicit resource and operation grants. Parsing, indexing and optional Wiki
+and graph generation remain upstream.
 
 Install the knowledge packages needed for your deployment from the DeerFlow
 checkout root. For a Knowledge Center deployment with document management:
@@ -200,8 +181,7 @@ make extension-install SOURCE="deerflow-extension-knowledge-center==0.1.0"
 ```
 
 Configure connections and grants using each repository's deployment instructions,
-then restart Gateway. WeKnora and LightRAG retrieval providers are installed
-separately when needed.
+then restart Gateway. Install LightRAG retrieval separately when needed.
 
 Skills are what make DeerFlow do *almost anything*.
 

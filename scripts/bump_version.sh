@@ -9,7 +9,6 @@
 #   backend/packages/harness/pyproject.toml     (deerflow-harness version = "...")
 #   backend/uv.lock                             (root + harness package versions, via `uv lock`)
 #   frontend/package.json                       ("version": "...")
-#   deploy/helm/deer-flow/Chart.yaml            (version: + appVersion:)
 #
 # Requires `uv` on PATH: backend/uv.lock pins the root package version too, and
 # lint CI runs `uv lock --check`, so the lock has to move with the sources.
@@ -36,9 +35,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PYPROJECT="$ROOT/backend/pyproject.toml"
 HARNESS_PYPROJECT="$ROOT/backend/packages/harness/pyproject.toml"
 PACKAGE="$ROOT/frontend/package.json"
-CHART="$ROOT/deploy/helm/deer-flow/Chart.yaml"
 
-for f in "$PYPROJECT" "$HARNESS_PYPROJECT" "$PACKAGE" "$CHART"; do
+for f in "$PYPROJECT" "$HARNESS_PYPROJECT" "$PACKAGE"; do
   if [ ! -f "$f" ]; then
     echo "error: expected version file not found: $f" >&2
     exit 1
@@ -56,11 +54,11 @@ if ! command -v uv >/dev/null 2>&1; then
   exit 1
 fi
 
-python3 - "$PYPROJECT" "$HARNESS_PYPROJECT" "$PACKAGE" "$CHART" "$VERSION" <<'PY'
+python3 - "$PYPROJECT" "$HARNESS_PYPROJECT" "$PACKAGE" "$VERSION" <<'PY'
 import re
 import sys
 
-pyproject, harness, package, chart, version = sys.argv[1:6]
+pyproject, harness, package, version = sys.argv[1:5]
 
 # backend/pyproject.toml and backend/packages/harness/pyproject.toml —
 # version = "..." (deerflow-harness is a workspace member; `uv lock` below
@@ -88,15 +86,6 @@ if new == src:
 with open(package, "w") as f:
     f.write(new)
 
-# deploy/helm/deer-flow/Chart.yaml — version: X.Y.Z and appVersion: "X.Y.Z"
-with open(chart) as f:
-    src = f.read()
-new = re.sub(r'(?m)^version:\s*\S+', f'version: {version}', src, count=1)
-new = re.sub(r'(?m)^appVersion:\s*".*?"', f'appVersion: "{version}"', new, count=1)
-if new == src:
-    sys.exit(f"error: could not find version/appVersion in {chart}")
-with open(chart, "w") as f:
-    f.write(new)
 PY
 
 if ! (cd "$ROOT/backend" && uv lock); then
@@ -109,7 +98,6 @@ echo "  backend/pyproject.toml"
 echo "  backend/packages/harness/pyproject.toml"
 echo "  backend/uv.lock"
 echo "  frontend/package.json"
-echo "  deploy/helm/deer-flow/Chart.yaml (version + appVersion)"
 echo
 
 if ! bash "$ROOT/scripts/verify_versions.sh" "$VERSION"; then

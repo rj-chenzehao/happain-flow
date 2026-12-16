@@ -12,7 +12,7 @@ received only these synthetic fixtures and integration prompts.
   `sha256:04716d2f10557342e033395c6490903ed0849a41ac5f89008736a7383e8bad7a`.
   API published at `127.0.0.1:19621`, with an explicit API key.
 - WeKnora **v0.8.3**, reusing the document-only local validation stack described
-  in [its validation record](../deerflow-extension-weknora/VALIDATION.md).
+  in the historical provider validation record.
   API: `127.0.0.1:18082`; upstream UI: `127.0.0.1:18081`.
 - Native Ollama **0.40.4**, local **bge-m3**, 1024 embedding dimensions.
   Both container connectivity and a two-input embedding request were verified.
@@ -67,15 +67,7 @@ not inserted as predetermined AIMessage calls.
 
 ## Reproduction
 
-Set `DEER_FLOW_RUN_LIVE_TESTS=1` and supply:
-
-- Wiki: `WEKNORA_BASE_URL`, `WEKNORA_TENANT_ID`, `WEKNORA_WIKI_BASE_ID`,
-  `WEKNORA_API_KEY`, `WEKNORA_WIKI_QUERY`.
-- Graph: `LIGHTRAG_BASE_URL`, `LIGHTRAG_API_KEY`, `LIGHTRAG_RELATION_QUERY`.
-- Optional generative check: `KNOWLEDGE_RUN_MODEL_TEST=1`, `E2E_LLM_MODEL`,
-  `E2E_LLM_BASE_URL`, `E2E_LLM_API_KEY`, `WEKNORA_KNOWLEDGE_BASE_ID` and
-  `KNOWLEDGE_MODEL_QUESTION`. The question should cover attributable facts in
-  all three existing fixtures. The WeKnora key must read both configured bases.
+Set `DEER_FLOW_RUN_LIVE_TESTS=1` and supply `LIGHTRAG_BASE_URL`, `LIGHTRAG_API_KEY` and `LIGHTRAG_RELATION_QUERY`. The current checkout exercises the LightRAG relation check. This validation record also describes the historical tests of an earlier checkout.
 
 From the repository root:
 
@@ -84,10 +76,7 @@ uv run --no-sync --project backend pytest \
   backend/tests/test_knowledge_phase1_live.py -m live -q --override-ini=addopts=
 ```
 
-Tests are read-only and require already indexed fixtures; they do not upload,
-create pages, or change upstream credentials. The generative check has a
-separate opt-in and incurs model API usage. Without it, only the provider checks
-run. No credentials or raw API responses should be added to this record.
+The test is read-only and requires an indexed fixture. Keep credentials and raw API responses out of this record.
 
 ## Real DeerFlow browser acceptance
 

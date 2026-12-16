@@ -26,6 +26,10 @@ See [dashboard behavior and design](../../frontend/docs/token-usage-dashboard.md
 
 ## Workspace
 
+Select **Settings** at the bottom of the sidebar to open the settings dialog.
+In **Appearance**, choose **Small**, **Standard**, or **Large** for workspace text.
+Small is the default, and the browser remembers your selection.
+
 The workspace keeps a collapsed icon sidebar visible on narrow screens. Its
 toggle opens the full navigation drawer; closing the drawer returns to the icon
 bar without changing your saved desktop sidebar preference. Navigating to another

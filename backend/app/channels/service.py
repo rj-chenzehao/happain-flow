@@ -9,7 +9,6 @@ import os
 import socket
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from app.channels.base import Channel, ChannelStopTimeout
@@ -766,20 +765,6 @@ class ChannelService:
         try:
             config = dict(config)
             config["channel_store"] = self.store
-            if name == "buzz" and "seen_event_store_path" not in config:
-                # Durable processed-event ids for the Buzz connector's replay
-                # guard. Wired here (like channel_store) rather than defaulted
-                # inside the connector so that directly constructed channels
-                # (tests, tooling) stay free of filesystem side effects.
-                from deerflow.config.paths import get_paths
-
-                def _default_seen_store_path() -> str:
-                    # Worker thread: ``base_dir`` resolves through realpath, and a
-                    # channel start runs on the Gateway event loop — including the
-                    # per-request ``POST /api/channels/{name}/restart`` path.
-                    return str(Path(get_paths().base_dir) / "channels" / "buzz_seen_events.json")
-
-                config["seen_event_store_path"] = await asyncio.to_thread(_default_seen_store_path)
             if self._connection_repo is not None:
                 config["connection_repo"] = self._connection_repo
             config["reply_locale"] = self._reply_locale

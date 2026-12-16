@@ -23,6 +23,8 @@ def install(registry, config):
     settings = Settings.model_validate(dict(config))
     providers = {}
     for connection in settings.connections:
+        if not connection.provider_factory:
+            raise ValueError(f"Set provider_factory for knowledge platform connection {connection.id} (module:factory)")
         module, attribute = connection.provider_factory.split(":", 1)
         providers[connection.id] = getattr(import_module(module), attribute)(connection.provider_config)
     store = Store(settings)

@@ -10,6 +10,7 @@ import { SettingsDialogHost } from "@/components/workspace/settings/settings-dia
 import { WorkspaceSidebarScheduleProvider } from "@/components/workspace/sidebar-schedule-status";
 import { WorkspaceSettingsDeepLink } from "@/components/workspace/workspace-settings-deep-link";
 import { WorkspaceSidebar } from "@/components/workspace/workspace-sidebar";
+import { WorkspaceTypography } from "@/components/workspace/workspace-typography";
 import { ExtensionPageBootstrap } from "@/core/extensions/hooks";
 import {
   NAV_LAYOUT_COOKIE,
@@ -45,6 +46,7 @@ export async function WorkspaceContent({
   return (
     <QueryClientProvider>
       <UserPreferencesBoundary>
+        <WorkspaceTypography />
         <ExtensionPageBootstrap />
         <SidebarProvider className="h-screen" defaultOpen={initialSidebarOpen}>
           <WorkspaceSidebarScheduleProvider>

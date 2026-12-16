@@ -110,13 +110,9 @@ export function videoError(error: unknown, zh: boolean) {
       "请选择 MP3、WAV、M4A、FLAC 或 OGG 音频。",
       "Choose an MP3, WAV, M4A, FLAC, or OGG file.",
     ],
-    weknora_video_archive_failed: [
-      "WeKnora 归档失败。可重传同一文件以继续归档。",
-      "WeKnora archiving failed. Upload the same file to resume.",
-    ],
-    weknora_video_kb_not_configured: [
-      "尚未配置视频素材知识库。",
-      "The video asset knowledge base is not configured.",
+    video_archive_unavailable: [
+      "找不到原归档，请重新上传原始素材。",
+      "The original archive is missing. Upload the source file again.",
     ],
     openmotion_enable_one_installation: [
       "请在能力中心启用 OpenMotion 连接。",

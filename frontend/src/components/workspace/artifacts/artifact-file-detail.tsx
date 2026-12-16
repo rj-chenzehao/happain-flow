@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { SaveToAssetsButton } from "@/components/workspace/assets/save-button";
 import { CodeEditor } from "@/components/workspace/code-editor";
 import {
   ArtifactRequestError,
@@ -677,6 +678,18 @@ export function ArtifactFileDetail({
                 compact
               />
             )}
+            {!isEditing &&
+              !isWriteFile &&
+              !isMock &&
+              filepath
+                .replace(/^\//, "")
+                .startsWith("mnt/user-data/outputs/") && (
+                <SaveToAssetsButton
+                  compact
+                  path={`/api/threads/${encodeURIComponent(threadId)}/save-artifact-to-assets`}
+                  body={{ path: filepath }}
+                />
+              )}
             <ArtifactAction
               icon={XIcon}
               label={t.common.close}

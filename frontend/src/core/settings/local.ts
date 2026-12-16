@@ -11,7 +11,15 @@ import {
   type NavLayout,
 } from "./nav-layout";
 
+export const FONT_SIZES = ["small", "standard", "large"] as const;
+export type FontSize = (typeof FONT_SIZES)[number];
+
+export function isFontSize(value: unknown): value is FontSize {
+  return FONT_SIZES.some((size) => size === value);
+}
+
 export const DEFAULT_LOCAL_SETTINGS: LocalSettings = {
+  fontSize: "small",
   notification: {
     enabled: true,
   },
@@ -75,6 +83,7 @@ export const safeLocalStorage = {
 };
 
 export interface LocalSettings {
+  fontSize: FontSize;
   notification: {
     enabled: boolean;
   };
@@ -103,6 +112,9 @@ export interface LocalSettings {
 function mergeLocalSettings(settings?: Partial<LocalSettings>): LocalSettings {
   return {
     ...DEFAULT_LOCAL_SETTINGS,
+    fontSize: isFontSize(settings?.fontSize)
+      ? settings.fontSize
+      : DEFAULT_LOCAL_SETTINGS.fontSize,
     context: {
       ...DEFAULT_LOCAL_SETTINGS.context,
       ...settings?.context,

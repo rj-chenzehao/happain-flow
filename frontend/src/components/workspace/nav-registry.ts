@@ -158,7 +158,7 @@ export const NAV_ITEMS: readonly NavItemDefinition[] = [
         pathname === "/workspace/assets" ||
         pathname.startsWith("/workspace/assets/"),
     },
-    isEnabled: (ctx) => ctx.assetsEnabled,
+    isEnabled: (ctx) => !!ctx.user && !ctx.staticMode,
   },
   {
     key: "admin-center",

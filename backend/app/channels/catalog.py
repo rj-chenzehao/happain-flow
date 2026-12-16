@@ -31,29 +31,6 @@ class ChannelDefinition:
 # Settings follows this order. Workers resolve adapter paths only when starting
 # a channel. A recorded capability says what a transport supports when running.
 CHANNEL_DEFINITIONS: dict[str, ChannelDefinition] = {
-    "telegram": ChannelDefinition(
-        "Telegram",
-        "app.channels.telegram:TelegramChannel",
-        bind_mode="deep_link",
-        credential_fields=(
-            ChannelCredentialField("bot_token", "Bot token", secret=True),
-            ChannelCredentialField("bot_username", "Bot username", transport_required=False),
-        ),
-        supports_streaming=True,
-    ),
-    "slack": ChannelDefinition(
-        "Slack",
-        "app.channels.slack:SlackChannel",
-        credential_fields=(
-            ChannelCredentialField("bot_token", "Bot token", secret=True),
-            ChannelCredentialField("app_token", "App token", secret=True),
-        ),
-    ),
-    "discord": ChannelDefinition(
-        "Discord",
-        "app.channels.discord:DiscordChannel",
-        credential_fields=(ChannelCredentialField("bot_token", "Bot token", secret=True),),
-    ),
     "feishu": ChannelDefinition(
         "Feishu",
         "app.channels.feishu:FeishuChannel",
@@ -64,14 +41,6 @@ CHANNEL_DEFINITIONS: dict[str, ChannelDefinition] = {
         supports_streaming=True,
         proactive_notifications=True,
         proactive_group_notifications=True,
-    ),
-    "dingtalk": ChannelDefinition(
-        "DingTalk",
-        "app.channels.dingtalk:DingTalkChannel",
-        credential_fields=(
-            ChannelCredentialField("client_id", "Client ID"),
-            ChannelCredentialField("client_secret", "Client secret", secret=True),
-        ),
     ),
     "wechat": ChannelDefinition(
         "WeChat",
@@ -91,15 +60,6 @@ CHANNEL_DEFINITIONS: dict[str, ChannelDefinition] = {
         proactive_notifications=True,
         proactive_group_notifications=True,
     ),
-    "buzz": ChannelDefinition(
-        "Buzz",
-        "app.channels.buzz:BuzzChannel",
-        credential_fields=(
-            ChannelCredentialField("relay_url", "Relay URL", counts_as_credential=False),
-            ChannelCredentialField("private_key", "Private key (hex or nsec)", secret=True),
-        ),
-        supports_streaming=True,
-    ),
     "qq": ChannelDefinition(
         "QQ",
         "app.channels.qq:QQChannel",
@@ -110,8 +70,6 @@ CHANNEL_DEFINITIONS: dict[str, ChannelDefinition] = {
         proactive_notifications=True,
         proactive_group_notifications=True,
     ),
-    # Each replica receives GitHub webhooks directly.
-    "github": ChannelDefinition("GitHub", "app.channels.github:GitHubChannel", bind_mode=None, uses_transport_lease=False),
 }
 
 

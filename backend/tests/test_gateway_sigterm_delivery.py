@@ -54,12 +54,6 @@ def test_dockerfile_cmds_exec_the_server() -> None:
         assert EXEC_SERVER in line, f"backend/Dockerfile CMD must exec the Gateway so SIGTERM reaches uvicorn (#6835); got: {line}"
 
 
-def test_helm_gateway_args_exec_the_server() -> None:
-    """Without ``exec`` the kubelet's SIGTERM is dropped and the chart's graceful-shutdown budget never starts (#6835)."""
-    lines = HELM_GATEWAY_PATH.read_text(encoding="utf-8").splitlines()
-    launches = [line for line in lines if "uv run --no-sync uvicorn app.gateway.app:app" in line]
-    assert len(launches) == 1, f"expected exactly one Gateway launch in the Helm chart (#6835); got {len(launches)}: {launches}"
-    assert EXEC_SERVER in launches[0], f"deploy/helm/deer-flow/templates/gateway-deployment.yaml must exec the Gateway so the kubelet's SIGTERM reaches uvicorn (#6835); got: {launches[0]}"
 
 
 def test_dev_entrypoint_execs_the_server() -> None:

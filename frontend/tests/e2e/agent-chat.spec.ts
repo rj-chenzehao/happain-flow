@@ -21,6 +21,237 @@ const MOCK_AGENTS = [
 ];
 
 test.describe("Agent chat", () => {
+  for (const [colorScheme, viewport] of [
+    ["light", { width: 1280, height: 800 }],
+    ["dark", { width: 390, height: 520 }],
+  ] as const) {
+    test(
+      "video composer supports " + colorScheme + " layout and project creation",
+      async ({ page }, testInfo) => {
+        const project = "00000000000000000000000000000001";
+        const track = "a".repeat(64);
+        const uploadedTrack = "b".repeat(64);
+        const title = "Explain vector search";
+        const posted: unknown[] = [];
+        let uploaded = false;
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize(viewport);
+        // Keep optional authenticated workspace reads off the local Gateway.
+        await page.route("**/api/**", (route) =>
+          route.fulfill({ status: 404, json: {} }),
+        );
+        mockLangGraphAPI(page, { agents: [MOCK_AGENTS[0]!] });
+        await page.route("**/api/video-creator/status", (route) =>
+          route.fulfill({ json: { available: true } }),
+        );
+        await page.route("**/api/video-creator/bgm", async (route) => {
+          if (route.request().method() === "POST") {
+            expect(
+              route.request().postDataBuffer()?.includes("piano.wav"),
+            ).toBe(true);
+            uploaded = true;
+            await route.fulfill({
+              json: { id: uploadedTrack, name: "Piano upload" },
+            });
+            return;
+          }
+          await route.fulfill({
+            json: [
+              { id: track, name: "Evening piano" },
+              ...(uploaded
+                ? [{ id: uploadedTrack, name: "Piano upload" }]
+                : []),
+            ],
+          });
+        });
+        await page.route("**/api/video-creator/projects", (route) => {
+          posted.push(route.request().postDataJSON());
+          return route.fulfill({ json: { id: project } });
+        });
+        await page.route("**/api/video-creator/projects/" + project, (route) =>
+          route.fulfill({
+            json: {
+              id: project,
+              theme: title,
+              ratio: "16:9",
+              seconds: 90,
+              current: "script-1",
+              stages: ["script", "storyboard", "remotion", "preview", "final"],
+              tasks: [
+                {
+                  id: "script-1",
+                  stage: "script",
+                  status: "review",
+                  output: { paragraphs: ["Draft script"] },
+                  source_files: [],
+                },
+              ],
+            },
+          }),
+        );
+        await page.goto(
+          colorScheme === "light"
+            ? "/workspace/chats/new"
+            : "/workspace/agents/test-agent/chats/new",
+        );
+        const chat = page.getByPlaceholder(/how can i assist you/i);
+        await chat.fill("Original chat draft");
+        await page.locator('input[aria-label="Upload files"]').setInputFiles({
+          name: "chat-notes.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("notes"),
+        });
+        await expect(
+          page.getByText("chat-notes.txt", { exact: true }),
+        ).toBeVisible();
+
+        const entry = page.getByRole("button", {
+          name: "Create video",
+          exact: true,
+        });
+        const modes = page.getByRole("group", { name: "Creation modes" });
+        await expect
+          .poll(async () => {
+            const buttons = await modes.boundingBox();
+            const composer = await chat
+              .locator("xpath=ancestor::form")
+              .boundingBox();
+            return composer && buttons
+              ? composer.y - (buttons.y + buttons.height)
+              : 0;
+          })
+          .toBeGreaterThanOrEqual(12);
+        await entry.focus();
+        await entry.press("Enter");
+        const form = page.getByRole("form", { name: "Create video" });
+        const topic = form.getByRole("textbox", { name: "Video topic" });
+        const bgm = form.getByRole("combobox", { name: "Background music" });
+        const ratio = form.getByRole("combobox", { name: "Aspect ratio" });
+        const duration = form.getByRole("combobox", { name: "Duration" });
+        const send = form.getByRole("button", { name: "Send" });
+        await expect(topic).toBeFocused();
+        await expect(page.locator("html")).toHaveClass(new RegExp(colorScheme));
+        await expect(modes).toBeVisible();
+        await expect(entry).toHaveAttribute("aria-pressed", "true");
+        await expect(form).toBeInViewport({ ratio: 1 });
+        await expect(
+          form.getByRole("link", { name: "Video projects" }),
+        ).toHaveCount(0);
+        await expect(chat).toBeHidden();
+        await expect(ratio).toHaveValue("9:16");
+        await expect(duration).toHaveValue("75");
+        if (colorScheme === "dark") {
+          await form.locator("input[type=file]").setInputFiles({
+            name: "piano.wav",
+            mimeType: "audio/wav",
+            buffer: Buffer.from("test audio"),
+          });
+          await expect(bgm).toHaveValue(uploadedTrack);
+        } else {
+          await bgm.selectOption(track);
+        }
+        await expect(form.locator("audio")).toBeVisible();
+        await ratio.selectOption("16:9");
+        await duration.selectOption("custom");
+        await form.getByRole("textbox", { name: "Custom seconds" }).fill("90");
+        await topic.fill(title);
+
+        await expect
+          .poll(async () =>
+            form.evaluate((element) => {
+              const frame = element.getBoundingClientRect();
+              const fields = element
+                .querySelector("[data-video-fields]")
+                ?.getBoundingClientRect();
+              const editor = element
+                .querySelector("textarea")
+                ?.getBoundingClientRect();
+              const footer = element
+                .querySelector('button[type="submit"]')
+                ?.getBoundingClientRect();
+              const selects = Array.from(element.querySelectorAll("select"));
+              const controls = [
+                ...selects,
+                ...element.querySelectorAll<
+                  HTMLInputElement | HTMLTextAreaElement
+                >('input[inputmode="numeric"], textarea'),
+              ];
+              const labelsAreInline =
+                controls.length === 5 &&
+                controls.every((control) => {
+                  const input = control.getBoundingClientRect();
+                  const label = control.labels?.[0];
+                  const text = (
+                    label?.contains(control) ? label.firstElementChild : label
+                  )?.getBoundingClientRect();
+                  return (
+                    text &&
+                    text.right <= input.left &&
+                    text.top < input.bottom &&
+                    text.bottom > input.top
+                  );
+                });
+              return !!(
+                frame &&
+                fields &&
+                editor &&
+                footer &&
+                frame.x >= 0 &&
+                frame.right <= window.innerWidth + 1 &&
+                labelsAreInline &&
+                (window.innerWidth < 640 ||
+                  (Math.abs(frame.width - 864) <= 1 &&
+                    selects.every(
+                      (select) =>
+                        Math.abs(
+                          select.getBoundingClientRect().top -
+                            selects[0]!.getBoundingClientRect().top,
+                        ) <= 1,
+                    ))) &&
+                frame.top <= fields.top &&
+                fields.bottom <= editor.top + 1 &&
+                editor.bottom <= footer.top + 1 &&
+                footer.bottom <= frame.bottom
+              );
+            }),
+          )
+          .toBe(true);
+        await testInfo.attach("video-composer", {
+          body: await form.screenshot(),
+          contentType: "image/png",
+        });
+        await entry.press("Enter");
+        await expect(entry).toBeFocused();
+        await expect(entry).toHaveAttribute("aria-pressed", "false");
+        await expect(chat).toHaveValue("Original chat draft");
+        await expect(
+          page.getByText("chat-notes.txt", { exact: true }),
+        ).toBeVisible();
+        await entry.click();
+        await expect(topic).toHaveValue(title);
+        await expect(ratio).toHaveValue("16:9");
+        await expect(
+          form.getByRole("textbox", { name: "Custom seconds" }),
+        ).toHaveValue("90");
+        await expect(send).toBeEnabled();
+        await topic.press("Enter");
+        await expect(page).toHaveURL(
+          new RegExp("/workspace/video-creator/" + project),
+        );
+        await expect(page.getByRole("heading", { name: title })).toBeVisible();
+        expect(posted).toEqual([
+          {
+            theme: title,
+            bgm: colorScheme === "dark" ? uploadedTrack : track,
+            ratio: "16:9",
+            seconds: 90,
+            request: expect.any(String),
+          },
+        ]);
+      },
+    );
+  }
+
   test("display name length counts emoji as code points", async ({ page }) => {
     mockLangGraphAPI(page, { agents: [MOCK_AGENTS[0]!] });
     let savedName: string | undefined;

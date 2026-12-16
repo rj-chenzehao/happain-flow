@@ -14,6 +14,7 @@ from deerflow_extension_api import (
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.gateway import asset_library
 from app.gateway.auth_disabled import AUTH_SOURCE_INTERNAL, AUTH_SOURCE_PAT, warn_if_auth_disabled_enabled
 from app.gateway.auth_middleware import AuthMiddleware
 from app.gateway.browser_capability import ensure_browser_runtime_available
@@ -37,7 +38,6 @@ from app.gateway.routers import (
     coordination,
     features,
     feedback,
-    github_webhooks,
     im_notification_preferences,
     input_polish,
     integrations,
@@ -1017,7 +1017,7 @@ async def _gateway_lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             if workers is not None:
                 workers.start_recovery()
                 set_coordination_task_runtime(workers)
-            async with video_creator.lifecycle(app):
+            async with asset_library.lifecycle(app, getattr(startup_config, "assets", None)), video_creator.lifecycle(app):
                 yield
         finally:
             if workers is not None:
@@ -1034,11 +1034,6 @@ async def _gateway_lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             reset_summary_generator()
         except Exception:
             logger.exception("Failed to stop summary generation workers")
-
-        try:
-            await auth.close_oidc_service()
-        except Exception:
-            logger.exception("Failed to close OIDC service")
 
         # Stop the notification delivery worker BEFORE the channel service: it
         # sends through running channels, so letting channels die first would
@@ -1420,13 +1415,6 @@ This gateway provides runtime endpoints for agent runs plus custom endpoints for
     # Console API (cross-thread observability) is mounted at /api/console
     app.include_router(console.router)
 
-    # Admin user management (list + role assignment; RFC #4063 / #3462 gap 2).
-    # Registered only when auth is enabled — the surface is meaningless (and
-    # the guards unreachable) without authenticated callers.
-    from app.gateway.routers import admin_users
-
-    app.include_router(admin_users.router)
-
     # MCP API is mounted at /api/mcp
     app.include_router(capabilities.router)
     # Runtime MCP agent credential grants (admin) at /api/mcp/agent-auth
@@ -1524,24 +1512,6 @@ This gateway provides runtime endpoints for agent runs plus custom endpoints for
 
     # Stateless Runs API (stream/wait without a pre-existing thread)
     app.include_router(runs.router)
-
-    # GitHub webhooks API is mounted at /api/webhooks/github
-    # Exempt from auth and CSRF middleware (see auth_middleware._PUBLIC_PATH_PREFIXES
-    # and csrf_middleware.should_check_csrf); authenticity is enforced via the
-    # X-Hub-Signature-256 HMAC against GITHUB_WEBHOOK_SECRET.
-    # Including this router transitively imports app.gateway.github, which
-    # registers the GitHub channel's ChannelRunPolicy as an import side-effect.
-    #
-    # Fail-closed: only mount the route when a webhook secret is configured
-    # (or when the explicit DEER_FLOW_ALLOW_UNVERIFIED_GITHUB_WEBHOOKS=1
-    # dev opt-in is set). A misconfigured deployment without a secret cannot
-    # serve forged deliveries because the URL responds 404 — there is no
-    # handler to reach.
-    if github_webhooks.is_route_enabled():
-        app.include_router(github_webhooks.router)
-        logger.info("GitHub webhooks route mounted at /api/webhooks/github")
-    else:
-        logger.warning("GitHub webhooks route NOT mounted: GITHUB_WEBHOOK_SECRET unset and DEER_FLOW_ALLOW_UNVERIFIED_GITHUB_WEBHOOKS not set. /api/webhooks/github will respond 404. Configure either env var to enable the route.")
 
     @app.get("/health", tags=["health"])
     async def health_check() -> dict[str, str]:

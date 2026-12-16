@@ -224,7 +224,6 @@ export const zhCN: Translations = {
       ),
       lightrag: bundledCopy("deerflow-extension-lightrag", "zh-CN"),
       runPostmortem: bundledCopy("deerflow-extension-run-postmortem", "zh-CN"),
-      weknora: bundledCopy("deerflow-extension-weknora", "zh-CN"),
       example: bundledCopy("deerflow-extension-example", "zh-CN"),
     },
     pageUnavailable: "扩展页面不可用",
@@ -576,6 +575,41 @@ export const zhCN: Translations = {
     truncatedUnavailable: "变更集过大，已省略 diff。",
     symlinkUnavailable: "符号链接变更，无法展示 diff。",
     truncatedSummary: "部分变更已被截断。",
+  },
+
+  creator: {
+    label: "制作方式",
+    video: "视频制作",
+    videoTopic: "视频主题",
+    videoForm: {
+      bgm: "背景音乐",
+      chooseBgm: "选择音乐",
+      savedBgm: "上次选择的曲目",
+      uploadBgm: "上传背景音乐",
+      assetLibrary: "从素材库选取",
+      analyzing: "正在分析背景音乐…",
+      reloadBgm: "重新加载音乐列表",
+      ratio: "画幅",
+      portrait: "竖屏 9:16",
+      landscape: "横屏 16:9",
+      duration: "时长",
+      custom: "自定义",
+      seconds: "自定义秒数",
+      listen: "试听背景音乐",
+      topicPlaceholder: "描述你想制作的视频…",
+      close: "退出视频模式",
+    },
+    music: "音乐制作",
+    musicTitle: "曲名",
+    musicStyle: "音乐风格",
+    thesis: "毕设制作",
+    checking: "正在检查服务状态…",
+    unavailable: "服务暂不可用，请检查配置后重试。",
+    ownerRequired: "请登录管理员账号后提交。",
+    accessDenied: "当前账号没有提交权限。",
+    thesisUnavailable:
+      "毕设服务暂不可用，请确认 Gateway 已安装并启用毕设扩展。",
+    retry: "重新检查",
   },
 
   // Input Box
@@ -1726,13 +1760,7 @@ export const zhCN: Translations = {
 
   // Workspace
   workspace: {
-    officialWebsite: "访问 DeerFlow 官方网站",
     githubTooltip: "访问 DeerFlow 的 GitHub 仓库",
-    settingsAndMore: "设置和更多",
-    visitGithub: "在 GitHub 上查看 DeerFlow",
-    reportIssue: "报告问题",
-    contactUs: "联系我们",
-    about: "关于 DeerFlow",
     logout: "退出登录",
     gatewayUnavailable: "网关暂时不可用。",
     gatewayUnavailableRetrying: "正在后台重试…",
@@ -2354,7 +2382,6 @@ export const zhCN: Translations = {
       memory: "记忆",
       subagents: "子智能体",
       notification: "通知",
-      about: "关于",
     },
     memory: {
       title: "记忆",
@@ -2436,6 +2463,12 @@ export const zhCN: Translations = {
       },
     },
     appearance: {
+      fontSize: {
+        title: "字号",
+        small: "小",
+        standard: "标准",
+        large: "大",
+      },
       themeTitle: "主题",
       themeDescription: "跟随系统或选择固定的界面模式。",
       system: "系统",

@@ -1,7 +1,5 @@
 # 🦌 DeerFlow - 2.0
 
-[English](./README.md) | 中文 | [日本語](./README_ja.md) | [Français](./README_fr.md) | [Русский](./README_ru.md) | [Português](./README_pt.md) | [한국어](./README_ko.md)
-
 [![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](./backend/pyproject.toml)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](./Makefile)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
@@ -327,7 +325,7 @@ make down   # 停止并移除容器
 
 访问地址：http://localhost:2026
 
-更完整的 Docker 开发说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+更完整的 Docker 开发说明见 [CONTRIBUTING.md](https://github.com/bytedance/deer-flow/blob/main/CONTRIBUTING.md)。
 
 #### 升级已有的代码仓库
 
@@ -337,6 +335,8 @@ make down   # 停止并移除容器
 各运行方式的命令见[运维与排障](frontend/src/content/zh/application/operations-and-troubleshooting.mdx#升级已有的代码仓库)。
 
 #### 方式二：本地开发
+
+[前后端直连的双终端启动命令](docs/guide/deployment.md#local-development-in-two-terminals)
 
 如果你更希望直接在本地启动各个服务：
 
@@ -761,20 +761,13 @@ DeerFlow 可连接租户级 RAGFlow，并通过 `knowledge_search` 按 embedding
 
 本版不在工作区侧边栏增加独立的“知识库”入口，也不提供 DeerFlow 知识库管理页面；知识库和文件的创建、上传、解析与删除仍直接在 RAGFlow 中完成。
 
-运维还可独立安装 [WeKnora 只读扩展](https://github.com/deer-flow/deerflow-extension-weknora#readme)，
-对接 WeKnora v0.8.3，使用知识库/文档范围选择器和共享检索引用。
-需显式配置 DeerFlow 用户到 WeKnora 工作空间的凭据绑定；资源授权仍由 WeKnora 执行。
-安装与配置步骤见扩展目录中的英文指南。
-
 可选的[知识平台扩展](https://github.com/deer-flow/deerflow-extension-knowledge-platform#readme)
 提供连接策略、多层级空间、成员和显式资源共享。空间内管理调用仍需现有管理员与
 Provider 授权。默认关闭，不包含管理页面，也不改变聊天检索的全局权限。
 
 可选的[知识入库与处理扩展](https://github.com/deer-flow/deerflow-extension-knowledge-management#readme)
-通过 WeKnora 提供管理员授权的文件、网址和手工文本入库、处理状态查询、重新处理与取消。
-解析、索引及可选的 Wiki/图谱生成由上游负责。扩展默认关闭，需明确配置资源与操作授权，
-不包含管理页面。Provider 无关的 API 由离线契约测试覆盖；真实入库、GLM-5.3/BGE
-联调、浏览器引用回放及已知限制见[验收报告](https://github.com/deer-flow/deerflow-extension-knowledge-management/blob/main/VALIDATION.md)。
+提供管理员授权的文件、网址和手工文本入库、处理状态查询、重新处理与取消。
+启用时需配置受信任的管理提供方和明确的资源及操作授权。解析、索引及可选的 Wiki/图谱生成由上游负责。
 
 Gateway 生成后续建议时，现在会先把普通字符串输出和 block/list 风格的富文本内容统一归一化，再去解析 JSON 数组响应，因此不同 provider 的内容包装方式不会再悄悄把建议吞掉。
 
@@ -1184,7 +1177,7 @@ deerflow --json  "hello"                       # 无头模式，输出按行分�
 
 ## 文档
 
-- [贡献指南](CONTRIBUTING.md) - 开发环境搭建与协作流程
+- [贡献指南](https://github.com/bytedance/deer-flow/blob/main/CONTRIBUTING.md) - 开发环境搭建与协作流程
 - [配置指南](backend/docs/CONFIGURATION.md) - 安装与配置说明
 - [OpenViking 集成](docs/OPENVIKING.md) - OpenViking 记忆后端与 OpenViking SuperAgent 运行时集成
 - [架构概览](docs/ARCHITECTURE.md) - 技术架构说明
@@ -1232,7 +1225,7 @@ Docker 部署栈默认只把入口端口发布在 `127.0.0.1` 上，本地 `make
 
 ## 参与贡献
 
-欢迎参与贡献。开发环境、工作流和相关规范见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+欢迎参与贡献。开发环境、工作流和相关规范见 [CONTRIBUTING.md](https://github.com/bytedance/deer-flow/blob/main/CONTRIBUTING.md)。
 
 目前回归测试已经覆盖 Docker sandbox 模式识别，以及 `backend/tests/` 中 provisioner kubeconfig-path 处理相关测试。
 

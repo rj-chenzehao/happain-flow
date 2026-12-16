@@ -207,9 +207,8 @@ test.describe("IM channels", () => {
       });
 
       await page.goto("/workspace/chats/new");
-      const menu = page.getByRole("button", { name: /Settings and more/ });
-      await menu.click();
-      await page.keyboard.press("Escape");
+      const menu = page.getByRole("button", { name: "Settings", exact: true });
+      await expect(menu).toBeVisible();
       const refreshed = page.waitForResponse(
         (response) => new URL(response.url()).pathname === "/api/v1/auth/me",
       );
@@ -218,7 +217,6 @@ test.describe("IM channels", () => {
       );
       await refreshed;
       await menu.click();
-      await page.getByRole("menuitem", { name: "Settings" }).click();
       await page.getByRole("button", { name: "Channels", exact: true }).click();
       const settings = page.getByRole("dialog", {
         name: "Settings",
@@ -348,8 +346,7 @@ test.describe("IM channels", () => {
       sidebar.getByRole("button", { name: "Connected" }),
     ).toHaveCount(8);
 
-    await sidebar.getByRole("button", { name: /Settings and more/ }).click();
-    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await sidebar.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Channels" }).click();
 
     await expect(
@@ -1061,9 +1058,8 @@ for (const entry of ["sidebar", "settings"] as const) {
       const sidebar = page.locator("[data-sidebar='sidebar']");
       if (entry === "settings") {
         await sidebar
-          .getByRole("button", { name: /Settings and more/ })
+          .getByRole("button", { name: "Settings", exact: true })
           .click();
-        await page.getByRole("menuitem", { name: "Settings" }).click();
         await page
           .getByRole("button", { name: "Channels", exact: true })
           .click();

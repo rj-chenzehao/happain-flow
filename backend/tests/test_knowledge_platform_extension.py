@@ -17,9 +17,9 @@ def platform(tmp_path, monkeypatch):
     from deerflow_extension_knowledge_platform.models import Settings, resource_key
     from deerflow_extension_knowledge_platform.store import Store
 
-    resource = resource_key("weknora", "local", "kb")
+    resource = resource_key("fixture", "local", "kb")
     settings = Settings.model_validate(
-        {"enabled": True, "storage_path": str(tmp_path / "platform.db"), "connections": [{"id": "local", "provider": "weknora", "provider_config": {}, "resources": [{"base_id": "kb", "dataset_id": "wk1_fixture"}]}]}
+        {"enabled": True, "storage_path": str(tmp_path / "platform.db"), "connections": [{"id": "local", "provider": "fixture", "provider_config": {}, "resources": [{"base_id": "kb", "dataset_id": "ds_fixture"}]}]}
     )
     store = Store(settings)
     return store, settings, resource
@@ -48,7 +48,7 @@ def test_four_level_inheritance_and_restart(platform):
     result = store.replace(ADMIN, document(resource), 0)
     assert result["revision"] == 1
     effective = Store(settings).effective(ADMIN, "project")
-    assert effective["resources"][0]["dataset_id"] == "wk1_fixture"
+    assert effective["resources"][0]["dataset_id"] == "ds_fixture"
     assert effective["resources"][0]["processing"] == {"summary_enabled": False}
     assert set(effective["resources"][0]["operations"]) == {"capabilities", "status", "manual"}
     assert effective["role"] == "manager"
@@ -60,7 +60,7 @@ def deep_policy(settings, directory, resources_per_connection=40, connections=5)
 
     config = settings.model_dump()
     config["storage_path"] = str(directory / "deep.db")
-    config["connections"] = [{"id": f"c{i}", "provider": "weknora", "resources": [{"base_id": f"b{j}", "dataset_id": f"wk1_{i}_{j}"} for j in range(resources_per_connection)]} for i in range(connections)]
+    config["connections"] = [{"id": f"c{i}", "provider": "fixture", "resources": [{"base_id": f"b{j}", "dataset_id": f"ds_{i}_{j}"} for j in range(resources_per_connection)]} for i in range(connections)]
     store = Store(Settings.model_validate(config))
     spaces = {f"s{i}": {"title": f"Space {i}", "parent_id": f"s{i - 1}"} for i in range(1, 500)}
     spaces["s0"] = {"title": "Root", "resources": list(store.resources), "members": {"alice": "manager", "bob": "viewer"}}
@@ -72,7 +72,7 @@ def deep_policy(settings, directory, resources_per_connection=40, connections=5)
         "connections": {f"c{i}": {"processing": {"graph_enabled": bool(i % 2)}, "default_tool": "knowledge_entries_search" if i == 4 else "knowledge_search"} for i in range(connections)},
         "spaces": dict(reversed(list(spaces.items()))),
     }
-    return store, policy, resource_key("weknora", "c4", "b0")
+    return store, policy, resource_key("fixture", "c4", "b0")
 
 
 @pytest.mark.parametrize(("connections", "resources_per_connection"), [(5, 1), (5, 40), (20, 200)])
@@ -146,7 +146,7 @@ def test_listing_keeps_detail_admission_after_policy_or_operator_changes(platfor
     store.replace(ADMIN, data, 0)
     changed = settings.model_dump()
     if change == "resource_removed":
-        changed["connections"][0]["resources"] = [{"base_id": "replacement", "dataset_id": "wk1_replacement"}]
+        changed["connections"][0]["resources"] = [{"base_id": "replacement", "dataset_id": "ds_replacement"}]
         expected = {"unrelated"}
     elif change == "tool_revoked":
         changed["connections"][0]["resources"][0]["tools"] = []
@@ -224,7 +224,7 @@ def test_sharing_is_explicit_and_same_named_resources_do_not_alias(platform):
     from deerflow_extension_knowledge_platform.models import resource_key
 
     store, _, resource = platform
-    assert resource != resource_key("weknora", "other", "kb")
+    assert resource != resource_key("fixture", "other", "kb")
     data = document(resource)
     data["spaces"]["other"] = {"title": "Other organization", "resources": [], "members": {"bob": "viewer"}}
     store.replace(ADMIN, data, 0)
@@ -289,7 +289,7 @@ async def test_space_management_preserves_principal_and_applies_defaults(platfor
 
         async def ingest(self, context, connection, base, body):
             calls.append((context.principal, connection, base, body.processing))
-            return ProcessingResult(provider="weknora", connection_id="local", dataset_id="wk1_fixture", document_id="doc", state="queued", provider_state="pending", searchable=False)
+            return ProcessingResult(provider="fixture", connection_id="local", dataset_id="ds_fixture", document_id="doc", state="queued", provider_state="pending", searchable=False)
 
     service = Platform(settings, store, {"local": Provider()})
     body = IngestRequest(kind="manual", title="Synthetic", content="Cedar")
@@ -452,76 +452,6 @@ async def test_revocation_during_capability_lookup_prevents_write(platform):
 
 
 @pytest.mark.asyncio
-async def test_real_management_adapter_composition(platform, monkeypatch):
-    import hashlib
-    import json
-
-    import httpx
-    from deerflow_extension_knowledge_management.contracts import IngestRequest
-    from deerflow_extension_knowledge_management.weknora import WeKnoraManagement
-    from deerflow_extension_knowledge_platform.service import Platform
-
-    store, settings, resource = platform
-    dataset = "wk1_" + hashlib.sha256(json.dumps(["https://weknora.invalid", "1", "kb"], ensure_ascii=False).encode()).hexdigest()
-    updated = settings.model_dump()
-    updated["connections"][0]["resources"][0]["dataset_id"] = dataset
-    from deerflow_extension_knowledge_platform.models import Settings
-    from deerflow_extension_knowledge_platform.store import Store
-
-    settings = Settings.model_validate(updated)
-    store = Store(settings)
-    store.replace(ADMIN, document(resource), 0)
-    monkeypatch.setenv("PLATFORM_SYNTHETIC_KEY", "synthetic-secret")
-    calls, code = [], [200]
-
-    def handler(request):
-        calls.append(request)
-        assert request.headers["X-API-Key"] == "synthetic-secret"
-        if code[0] != 200:
-            return httpx.Response(code[0], text="synthetic-secret")
-        if request.url.path == "/api/v1/knowledge-bases/kb":
-            data = {"id": "kb", "capabilities": {"wiki": True}, "chunking_config": {"chunk_size": 1024, "chunk_overlap": 128}}
-        else:
-            data = {"id": "doc", "knowledge_base_id": "kb", "parse_status": "pending", "enable_status": "enabled"}
-        return httpx.Response(200, json={"success": True, "data": data})
-
-    provider = WeKnoraManagement(
-        {
-            "connections": [
-                {
-                    "id": "local",
-                    "base_url": "https://weknora.invalid",
-                    "tenant_id": "1",
-                    "api_key_env": "PLATFORM_SYNTHETIC_KEY",
-                    "grants": [{"user_id": "alice", "knowledge_base_ids": ["kb"], "operations": ["capabilities", "manual", "status"]}],
-                }
-            ]
-        },
-        transport=httpx.MockTransport(handler),
-    )
-    service = Platform(settings, store, {"local": provider})
-    body = IngestRequest(kind="manual", title="Synthetic", content="Cedar")
-    result = await service.invoke(ADMIN, "project", resource, "manual", body)
-    assert result.dataset_id == dataset and result.state == "queued"
-    assert json.loads(calls[-1].content)["process_config"]["summary_enabled"] is False
-    status = await service.invoke(ADMIN, "project", resource, "status", "doc")
-    assert status.document_id == "doc"
-    code[0] = 403
-    before = len(calls)
-    with pytest.raises(PermissionError):
-        await service.invoke(ADMIN, "project", resource, "manual", body)
-    assert len(calls) == before + 1
-    # Correct space policy still cannot bypass the existing provider's exact-user grant.
-    data = document(resource)
-    data["spaces"]["org"]["members"]["unbound"] = "manager"
-    store.replace(ADMIN, data, 1)
-    before = len(calls)
-    with pytest.raises(PermissionError):
-        await service.invoke(ExtensionPrincipal("unbound", is_admin=True), "project", resource, "manual", body)
-    assert len(calls) == before
-
-
-@pytest.mark.asyncio
 async def test_mismatched_result_identity_is_not_remapped(platform):
     from deerflow_extension_knowledge_management.contracts import ProcessingResult
     from deerflow_extension_knowledge_platform.service import Platform
@@ -531,7 +461,7 @@ async def test_mismatched_result_identity_is_not_remapped(platform):
 
     class Provider:
         async def status(self, *args):
-            return ProcessingResult(provider="weknora", connection_id="other", dataset_id="wrong", document_id="doc", state="completed", provider_state="completed", searchable=True)
+            return ProcessingResult(provider="fixture", connection_id="other", dataset_id="wrong", document_id="doc", state="completed", provider_state="completed", searchable=True)
 
     with pytest.raises(RuntimeError, match="identity"):
         await Platform(settings, store, {"local": Provider()}).invoke(ADMIN, "project", resource, "status", "doc")
@@ -585,7 +515,7 @@ def test_operator_resource_removal_can_be_reconciled_without_global_outage(platf
     data["spaces"]["unrelated"] = {"title": "Unrelated", "resources": [], "members": {"alice": "manager"}}
     store.replace(ADMIN, data, 0)
     changed = settings.model_dump()
-    changed["connections"][0]["resources"] = [{"base_id": "replacement", "dataset_id": "wk1_replacement"}]
+    changed["connections"][0]["resources"] = [{"base_id": "replacement", "dataset_id": "ds_replacement"}]
     store = Store(Settings.model_validate(changed))
     snapshot = store.read(ADMIN)
     assert snapshot["revision"] == 1
@@ -673,7 +603,7 @@ async def test_remaining_management_operations_preserve_contract(platform, opera
     del data["spaces"]["team"]["operations"]
     store.replace(ADMIN, data, 0)
     calls = []
-    result = ProcessingResult(provider="weknora", connection_id="local", dataset_id="wk1_fixture", document_id="doc", state="unknown", provider_state="new_upstream_state", searchable=False)
+    result = ProcessingResult(provider="fixture", connection_id="local", dataset_id="ds_fixture", document_id="doc", state="unknown", provider_state="new_upstream_state", searchable=False)
 
     class Provider:
         async def capabilities(self, *args):
@@ -735,8 +665,18 @@ def test_install_is_opt_in_and_uses_only_operator_factory(platform, monkeypatch)
     registry = Registry()
     install(registry, {})
     assert not registry.plugins
-    monkeypatch.setattr("deerflow_extension_knowledge_platform.import_module", lambda module: SimpleNamespace(WeKnoraManagement=lambda config: calls.append(config) or object()))
-    install(registry, settings.model_dump())
+    config = settings.model_dump()
+    with pytest.raises(ValueError, match="Set provider_factory"):
+        install(registry, config)
+    assert not registry.plugins
+    config["connections"][0]["provider_factory"] = "trusted_platform_provider:build_provider"
+
+    def import_provider(module):
+        assert module == "trusted_platform_provider"
+        return SimpleNamespace(build_provider=lambda options: calls.append(options) or object())
+
+    monkeypatch.setattr("deerflow_extension_knowledge_platform.import_module", import_provider)
+    install(registry, config)
     assert len(registry.plugins) == len(registry.mounted) == len(calls) == 1
     assert registry.plugins[0].namespace == "knowledge-platform"
     assert registry.plugins[0].frontend is None

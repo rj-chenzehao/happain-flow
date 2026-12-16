@@ -52,6 +52,7 @@ debug.log
 
 # pnpm
 .pnpm-store
+/backend/app/gateway/video/render/node_modules/
 sandbox_image_cache.tar
 
 # ignore the legacy `web` folder
@@ -68,3 +69,6 @@ config.yaml.bak
 
 # Monocle agent-observability trace output (local file exporter)
 .monocle/
+
+# Private Cloudflare R2 credentials
+.env.r2

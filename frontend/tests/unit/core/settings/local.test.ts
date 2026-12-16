@@ -50,6 +50,26 @@ test("falls back when localStorage access is blocked", () => {
   expect(() => saveThreadModelName("thread-1", "model-1")).not.toThrow();
 });
 
+test("defaults older and invalid text size settings to small", () => {
+  const storage = createStorage();
+  rs.stubGlobal("window", { localStorage: storage });
+
+  expect(getLocalSettings().fontSize).toBe("small");
+  storage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify({ fontSize: "unknown" }));
+  expect(getLocalSettings().fontSize).toBe("small");
+});
+
+test.each(["small", "standard", "large"] as const)(
+  "persists the %s text size",
+  (fontSize) => {
+    rs.stubGlobal("window", { localStorage: createStorage() });
+
+    saveLocalSettings({ ...DEFAULT_LOCAL_SETTINGS, fontSize });
+
+    expect(getLocalSettings().fontSize).toBe(fontSize);
+  },
+);
+
 test("defaults the nav layout to the shipped menu order", () => {
   expect(DEFAULT_LOCAL_SETTINGS.navLayout).toEqual(DEFAULT_NAV_LAYOUT);
 });

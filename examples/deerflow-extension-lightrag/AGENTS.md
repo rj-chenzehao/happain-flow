@@ -9,7 +9,7 @@ cd backend && python -m pytest tests -q -k "lightrag"
 ```
 
 Responses in these tests are synthetic. The opt-in live checks need fixtures
-that are already indexed, and the model loop needs `KNOWLEDGE_RUN_MODEL_TEST=1`.
+that are already indexed.
 A live test never uploads data and never enables API usage on its own.
 
 - **An entity or edge summary is not a document excerpt.** Join `source_id` to a

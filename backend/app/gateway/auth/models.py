@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 def _utc_now() -> datetime:
@@ -17,7 +17,7 @@ class User(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID = Field(default_factory=uuid4, description="Primary key")
-    email: EmailStr = Field(..., description="Unique email address")
+    email: str = Field(..., min_length=1, max_length=254, description="Local account name")
     password_hash: str | None = Field(None, description="bcrypt hash, nullable for OAuth users")
     # Plain string on purpose: the DB column is String(16) and the RBAC
     # provider accepts arbitrary configured role names (RFC #4063 gap 2 —

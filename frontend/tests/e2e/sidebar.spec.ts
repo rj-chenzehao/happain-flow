@@ -60,7 +60,7 @@ test.describe("Sidebar navigation", () => {
           drawer.getByTestId("projects-display-mode-toggle"),
         ).toBeVisible();
         await expect(
-          drawer.getByText("Settings and more", { exact: true }),
+          drawer.getByRole("button", { name: "Settings", exact: true }),
         ).toBeVisible();
         await expect(
           page.locator("a[href='/workspace/agents']:visible"),

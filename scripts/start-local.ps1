@@ -20,6 +20,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $make = Get-Command make -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (!$make) {
+    # A desktop launcher can inherit PATH from before Make was installed.
+    foreach ($scope in 'Machine', 'User') {
+        $savedPath = [Environment]::GetEnvironmentVariable('Path', $scope)
+        foreach ($directory in $savedPath -split [IO.Path]::PathSeparator) {
+            if ([string]::IsNullOrWhiteSpace($directory)) { continue }
+            $expandedDirectory = [Environment]::ExpandEnvironmentVariables($directory.Trim().Trim('"'))
+            $candidate = Join-Path -Path $expandedDirectory -ChildPath 'make.exe' -ErrorAction SilentlyContinue
+            if (!$candidate) { continue }
+            $make = Get-Command -Name $candidate -CommandType Application -ErrorAction SilentlyContinue
+            if ($make) { break }
+        }
+        if ($make) { break }
+    }
+}
 if (!$make) { throw 'GNU Make is required. Install it and add make.exe to PATH.' }
 
 [string[]]$makeArguments = switch ($PSCmdlet.ParameterSetName) {

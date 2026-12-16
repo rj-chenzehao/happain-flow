@@ -1,6 +1,7 @@
 # DeerFlow - Unified Development Environment
 
 .PHONY: help config config-upgrade test-config-version check check-agent-guidance install extension-install extension-upgrade extension-list extension-enable extension-disable extension-remove setup doctor support-bundle detect-thread-boundaries detect-blocking-io dev dev-daemon dev-multi dev-multi-check dev-multi-down start start-daemon nginx stop up down prod-logs clean docker-init docker-start docker-start-nightly docker-stop-nightly docker-stop docker-logs docker-logs-frontend docker-logs-gateway docker-logs-redis setup-sandbox
+.PHONY: dev-backend dev-frontend
 
 BASH ?= bash
 BACKEND_UV_RUN = cd backend && uv run
@@ -43,6 +44,8 @@ help:
 	@echo "  make extension-disable NAME=...  - Disable an extension without uninstalling it"
 	@echo "  make extension-remove NAME=...   - Uninstall a managed extension"
 	@echo "  make setup-sandbox   - Pre-pull sandbox container image (recommended)"
+	@echo "  make dev-backend    - Run the local Gateway in the foreground (127.0.0.1:8001)"
+	@echo "  make dev-frontend   - Run Next.js with direct Gateway access (127.0.0.1:3001)"
 	@echo "  make dev             - Start all services in development mode (with hot-reloading)"
 	@echo "  make dev-daemon      - Start dev services in background (daemon mode)"
 	@echo "  make start           - Start all services in production mode (optimized, no hot-reloading)"
@@ -152,6 +155,13 @@ extension-remove:
 # Pre-pull sandbox Docker image (optional but recommended)
 setup-sandbox:
 	@$(RUN_SHELL_SCRIPT) ./scripts/setup-sandbox.sh
+
+# Run each local development service in its own terminal.
+dev-backend:
+	@$(PYTHON) ./scripts/dev.py backend
+
+dev-frontend:
+	@$(PYTHON) ./scripts/dev.py frontend
 
 # Start all services in development mode (with hot-reloading)
 dev:

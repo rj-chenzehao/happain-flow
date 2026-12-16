@@ -13,7 +13,9 @@ from typing import BinaryIO
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
+from app.gateway.asset_library import require_asset_library
 from app.gateway.authz import require_permission, try_acquire_sandbox_for_request
+from app.gateway.creator_access import AssetOwner
 from app.gateway.deps import get_config
 from app.gateway.persistent_writes import run_drained_write
 from app.gateway.upload_ingestion import ThreadUploadIngestionService, UnsafeFilenameError, UnsafeUploadDestinationError
@@ -563,3 +565,36 @@ async def delete_uploaded_file(thread_id: ThreadId, filename: str, request: Requ
     except Exception as e:
         logger.error(f"Failed to delete {filename}: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to delete {filename}.")
+
+
+@router.post("/from-assets/{asset_id}", status_code=201)
+@require_permission("threads", "write", owner_check=True, require_existing=False)
+async def attach_asset_to_thread(thread_id: ThreadId, asset_id: str, request: Request, owner: AssetOwner, config: AppConfig = Depends(get_config)):
+    library = await require_asset_library(request)
+    asset = await library.open_file(owner, asset_id)
+    service = ThreadUploadIngestionService(request=request, thread_id=thread_id, user_id=owner, app_config=config)
+    try:
+        try:
+            await service.open()
+            file = await service.ingest_chunks(asset.chunks, display_name=asset.item["name"])
+        except (UnsafeFilenameError, ValueError) as exc:
+            await service.cleanup_written()
+            raise HTTPException(422, "asset_attachment_invalid") from exc
+        except UnsafeUploadDestinationError as exc:
+            await service.cleanup_written()
+            raise HTTPException(409, "asset_attachment_unavailable") from exc
+        except BaseException:
+            await service.cleanup_written()
+            raise
+        await service.finalize()
+    finally:
+        try:
+            await asset.close()
+        finally:
+            await service.aclose()
+    return {
+        "filename": file["filename"],
+        "size_bytes": file["size"],
+        "virtual_path": file["virtual_path"],
+        "artifact_url": file["artifact_url"],
+    }

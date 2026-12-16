@@ -11,7 +11,7 @@ import threading
 import zipfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import BinaryIO
 from urllib.parse import quote
 
@@ -20,7 +20,9 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from starlette.datastructures import MutableHeaders
 
+from app.gateway.asset_library import require_asset_library
 from app.gateway.authz import SandboxRequestLease, require_permission, try_acquire_sandbox_for_request
+from app.gateway.creator_access import AssetOwner
 from app.gateway.deps import get_run_manager
 from app.gateway.internal_auth import get_trusted_internal_owner_user_id
 from app.gateway.path_utils import normalize_outputs_virtual_path, resolve_outputs_confined_path, resolve_thread_virtual_path
@@ -723,6 +725,7 @@ async def _get_viewed_image_blob_response(
     request: Request,
     *,
     download: bool,
+    honor_range: bool = True,
 ) -> Response | None:
     """Resolve a checkpointed viewed-image blob when this Gateway lacks the file.
 
@@ -790,8 +793,8 @@ async def _get_viewed_image_blob_response(
     else:
         headers["Content-Disposition"] = _build_content_disposition("inline", Path(virtual_path).name)
 
-    range_header = request.headers.get("range") if request is not None else None
-    if_range = request.headers.get("if-range") if request is not None else None
+    range_header = request.headers.get("range") if honor_range and request is not None else None
+    if_range = request.headers.get("if-range") if honor_range and request is not None else None
     if if_range and if_range != etag:
         range_header = None
     ranged_content, status_code, range_headers = _slice_byte_range(content, range_header)
@@ -898,3 +901,39 @@ async def update_artifact(
         sha256=content_sha256,
         size=len(updated),
     )
+
+
+class SaveArtifactToAssets(BaseModel):
+    path: str
+
+
+@router.post("/threads/{thread_id}/save-artifact-to-assets", status_code=201)
+@require_permission("threads", "read", owner_check=True, require_existing=True)
+async def save_artifact_to_assets(thread_id: ThreadId, body: SaveArtifactToAssets, request: Request, owner: AssetOwner):
+    library = await require_asset_library(request)
+    normalized = normalize_outputs_virtual_path(body.path)
+    source = await asyncio.to_thread(resolve_outputs_confined_path, thread_id, normalized, owner)
+    try:
+        handle, _, etag = await asyncio.to_thread(_prepare_artifact_stream, source)
+    except (FileNotFoundError, IsADirectoryError, PermissionError):
+        # Checkpoint-backed images may have no on-disk artifact.
+        response = await _get_viewed_image_blob_response(thread_id, normalized.lstrip("/"), request, download=True, honor_range=False)
+        if response is None:
+            raise HTTPException(404, "artifact_not_found") from None
+
+        async def content():
+            yield response.body
+
+        digest = await asyncio.to_thread(lambda: hashlib.sha256(response.body).hexdigest())
+        source_ref = hashlib.sha256(f"{thread_id}:{normalized}:{digest}".encode()).hexdigest()
+        return await library.import_file(owner, PurePosixPath(normalized).name, content(), source="thread", source_ref=source_ref)
+
+    async def chunks():
+        while chunk := await await_drained(asyncio.to_thread(handle.read, 256 * 1024)):
+            yield chunk
+
+    try:
+        source_ref = hashlib.sha256(f"{thread_id}:{normalized}:{etag}".encode()).hexdigest()
+        return await library.import_file(owner, PurePosixPath(normalized).name, chunks(), source="thread", source_ref=source_ref)
+    finally:
+        await asyncio.to_thread(handle.close)

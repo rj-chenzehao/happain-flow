@@ -109,9 +109,8 @@ for (const agent of [false, true]) {
         // Activate the mocked account and wait for its current preferences.
         await page
           .locator("[data-sidebar='sidebar']")
-          .getByRole("button", { name: /Settings and more/ })
-          .click();
-        await page.keyboard.press("Escape");
+          .getByRole("button", { name: "Settings", exact: true })
+          .waitFor();
         await page.evaluate(() =>
           document.dispatchEvent(new Event("visibilitychange")),
         );
@@ -280,9 +279,8 @@ test("custom agent automatic default does not become an account preference", asy
   await page.goto("/workspace/agents/researcher/chats/new");
   await page
     .locator("[data-sidebar='sidebar']")
-    .getByRole("button", { name: /Settings and more/ })
-    .click();
-  await page.keyboard.press("Escape");
+    .getByRole("button", { name: "Settings", exact: true })
+    .waitFor();
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),
   );
@@ -357,9 +355,8 @@ test("automatic model fallback cannot overwrite a slowly loaded account preferen
   // AuthProvider into a session account with a deliberately slow preference GET.
   await page
     .locator("[data-sidebar='sidebar']")
-    .getByRole("button", { name: /Settings and more/ })
-    .click();
-  await page.keyboard.press("Escape");
+    .getByRole("button", { name: "Settings", exact: true })
+    .waitFor();
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),
   );

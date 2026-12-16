@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { fetch, getCsrfHeaders } from "@/core/api/fetcher";
 import { useAuth } from "@/core/auth/AuthProvider";
 import { parseAuthError } from "@/core/auth/types";
+import { getBackendBaseURL } from "@/core/config";
 import { useI18n } from "@/core/i18n/hooks";
 
 import { SettingsSection } from "./settings-section";
@@ -15,7 +16,6 @@ import { SettingsSection } from "./settings-section";
 export function AccountSettingsPage() {
   const { user, logout } = useAuth();
   const { t } = useI18n();
-  const isSsoUser = Boolean(user?.oauth_provider);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -39,17 +39,20 @@ export function AccountSettingsPage() {
 
     setLoading(true);
     try {
-      const res = await fetch("/api/v1/auth/change-password", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...getCsrfHeaders(),
+      const res = await fetch(
+        `${getBackendBaseURL()}/api/v1/auth/change-password`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...getCsrfHeaders(),
+          },
+          body: JSON.stringify({
+            current_password: currentPassword,
+            new_password: newPassword,
+          }),
         },
-        body: JSON.stringify({
-          current_password: currentPassword,
-          new_password: newPassword,
-        }),
-      });
+      );
 
       if (!res.ok) {
         const data = await res.json();
@@ -74,86 +77,49 @@ export function AccountSettingsPage() {
       <SettingsSection title={t.settings.account.profileTitle}>
         <div className="space-y-2">
           <div className="grid grid-cols-[max-content_max-content] items-center gap-4">
-            <span className="text-muted-foreground text-sm">
-              {t.settings.account.email}
-            </span>
+            <span className="text-muted-foreground text-sm">管理员账号</span>
             <span className="text-sm font-medium">{user?.email ?? "—"}</span>
-            <span className="text-muted-foreground text-sm">
-              {t.settings.account.role}
-            </span>
-            <span className="text-sm font-medium capitalize">
-              {user?.system_role ?? "—"}
-            </span>
-            {isSsoUser && (
-              <>
-                <span className="text-muted-foreground text-sm">
-                  {t.settings.account.ssoProvider}
-                </span>
-                <span className="text-sm font-medium capitalize">
-                  {user?.oauth_provider}
-                </span>
-              </>
-            )}
           </div>
         </div>
       </SettingsSection>
 
-      {!isSsoUser ? (
-        <SettingsSection
-          title={t.settings.account.changePasswordTitle}
-          description={t.settings.account.changePasswordDescription}
-        >
-          <form onSubmit={handleChangePassword} className="max-w-sm space-y-3">
-            <Input
-              type="password"
-              placeholder={t.settings.account.currentPassword}
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              required
-            />
-            <Input
-              type="password"
-              placeholder={t.settings.account.newPassword}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              minLength={8}
-            />
-            <Input
-              type="password"
-              placeholder={t.settings.account.confirmNewPassword}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              minLength={8}
-            />
-            {error && <p className="text-sm text-red-500">{error}</p>}
-            {message && <p className="text-sm text-green-500">{message}</p>}
-            <Button
-              type="submit"
-              variant="outline"
-              size="sm"
-              disabled={loading}
-            >
-              {loading
-                ? t.settings.account.updating
-                : t.settings.account.updatePassword}
-            </Button>
-          </form>
-        </SettingsSection>
-      ) : (
-        <SettingsSection
-          title={t.settings.account.changePasswordTitle}
-          description={t.settings.account.ssoPasswordDescription}
-        >
-          <p className="text-muted-foreground text-sm">
-            {t.settings.account.ssoPasswordMessage.replace(
-              "{provider}",
-              user?.oauth_provider ?? "",
-            )}
-          </p>
-        </SettingsSection>
-      )}
+      <SettingsSection
+        title={t.settings.account.changePasswordTitle}
+        description={t.settings.account.changePasswordDescription}
+      >
+        <form onSubmit={handleChangePassword} className="max-w-sm space-y-3">
+          <Input
+            type="password"
+            placeholder={t.settings.account.currentPassword}
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            required
+          />
+          <Input
+            type="password"
+            placeholder={t.settings.account.newPassword}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            required
+            minLength={8}
+          />
+          <Input
+            type="password"
+            placeholder={t.settings.account.confirmNewPassword}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            required
+            minLength={8}
+          />
+          {error && <p className="text-sm text-red-500">{error}</p>}
+          {message && <p className="text-sm text-green-500">{message}</p>}
+          <Button type="submit" variant="outline" size="sm" disabled={loading}>
+            {loading
+              ? t.settings.account.updating
+              : t.settings.account.updatePassword}
+          </Button>
+        </form>
+      </SettingsSection>
 
       <SettingsSection title="" description="">
         <Button

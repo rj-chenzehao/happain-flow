@@ -53,4 +53,4 @@ pnpm exec rstest run tests/unit/core/extensions
 pnpm exec playwright test tests/e2e/knowledge-center.spec.ts
 ```
 
-Tests load the real extension/static registry, exercise Gateway authentication middleware over HTTP (including root paths and stale viewers), and load shipped native browser modules through the real host with mocked management HTTP. This is synthetic contract coverage, not a live WeKnora or production multi-user acceptance claim. Results are recorded in [VALIDATION.md](VALIDATION.md).
+Tests load the real extension/static registry, exercise Gateway authentication middleware over HTTP (including root paths and stale viewers), and load shipped native browser modules through the real host with mocked management HTTP. This is synthetic contract coverage, not a live provider or production multi-user acceptance claim. Results are recorded in [VALIDATION.md](VALIDATION.md).

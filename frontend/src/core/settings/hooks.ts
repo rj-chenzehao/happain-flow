@@ -29,6 +29,14 @@ export function useLocalSettings(): [LocalSettings, LocalSettingsSetter] {
   return [settings, setSettings];
 }
 
+export function useWorkspaceFontSize() {
+  return useSyncExternalStore(
+    subscribe,
+    () => getBaseSettingsSnapshot().fontSize,
+    () => DEFAULT_LOCAL_SETTINGS.fontSize,
+  );
+}
+
 /**
  * Subscribes to the nav layout alone. The settings store also emits for the
  * thread model, reasoning effort and token usage; a selector keeps those

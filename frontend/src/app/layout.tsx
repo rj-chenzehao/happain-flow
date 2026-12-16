@@ -7,33 +7,6 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { ArtifactDraftsProvider } from "@/core/artifacts/draft-context";
 import { DEFAULT_LOCALE } from "@/core/i18n/locale";
 
-const newsreader = localFont({
-  src: [
-    {
-      path: "./fonts/newsreader-latin.woff2",
-      weight: "400 600",
-      style: "normal",
-    },
-    {
-      path: "./fonts/newsreader-italic-latin.woff2",
-      weight: "400 600",
-      style: "italic",
-    },
-  ],
-  variable: "--font-landing-serif",
-  display: "swap",
-  preload: false,
-});
-
-const dmSans = localFont({
-  src: "./fonts/dm-sans-latin.woff2",
-  weight: "400 700",
-  style: "normal",
-  variable: "--font-landing-sans",
-  display: "swap",
-  preload: false,
-});
-
 const jetbrainsMono = localFont({
   src: "./fonts/jetbrains-mono-latin.woff2",
   weight: "400 600",
@@ -56,7 +29,7 @@ const jetbrainsMono = localFont({
 
 export const metadata: Metadata = {
   title: "DeerFlow",
-  description: "A LangChain-based framework for building super agents.",
+  description: "Happain Flow 工作台",
 };
 
 export default function RootLayout({
@@ -65,7 +38,7 @@ export default function RootLayout({
   return (
     <html
       lang={DEFAULT_LOCALE}
-      className={`${newsreader.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
+      className={jetbrainsMono.variable}
       suppressContentEditableWarning
       suppressHydrationWarning
     >

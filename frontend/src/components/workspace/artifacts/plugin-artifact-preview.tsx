@@ -16,7 +16,7 @@ import {
   ArtifactPreviewError,
 } from "./artifact-file-preview";
 
-function MountedPreview({
+export function BinaryExtensionPreview({
   renderer,
   filename,
   url,
@@ -159,7 +159,7 @@ export function PluginArtifactPreview(props: {
     );
   if (!match) return <ArtifactDownloadFallback {...props} />;
   return (
-    <MountedPreview
+    <BinaryExtensionPreview
       key={`${viewerId}:${props.threadId}:${props.filepath}:${locale}:${match.contribution.namespace}:${revision}`}
       renderer={match.renderer}
       viewerId={viewerId ?? "anonymous"}

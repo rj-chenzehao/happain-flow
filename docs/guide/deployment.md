@@ -385,14 +385,46 @@ to run `make setup` from the repository root or prepare `config.yaml` manually.
 `DEER_FLOW_PROJECT_ROOT`, which defaults to the checkout root. It then falls back
 to the checkout's `backend/config.yaml` and `config.yaml` in that order.
 
-On Windows, local startup stops processes listening on ports 8001, 3000,
-2026, and 2027, including listeners from other applications. Startup checks
-that all four ports are free before launching the stack. From PowerShell, use
-`./scripts/start-local.ps1` to start, `-SkipInstall` to reuse installed
-dependencies, or `-Stop` to shut down. If Gateway and the frontend are already
-running, use `./scripts/start-local.ps1 -NginxOnly` to start Nginx in the
-foreground. The script invokes the existing Make targets and defaults to a
-120-second Gateway wait for full startup unless configured otherwise.
+### Local development in two terminals
+
+With the project configured and dependencies installed, run these commands from
+the checkout root. In PowerShell, run `./scripts/start-all.ps1` to stop this
+checkout's existing Gateway and Next.js processes, then start them in the current
+console. Log lines are prefixed with `[backend]` or `[frontend]`, including in
+the PyCharm Terminal. For a PyCharm Python Run configuration, select
+`scripts/dev.py` as the script and enter `all` under Parameters. The combined
+launcher keeps running after both URLs respond. Press Ctrl+C to stop both, or
+run `./scripts/start-all.ps1 -Stop` from another terminal on Windows.
+
+| Terminal | PowerShell | Python CLI | URL |
+| --- | --- | --- | --- |
+| Gateway | `./scripts/start-backend.ps1` | `python scripts/dev.py backend` | `http://127.0.0.1:8001/health/ready` |
+| Next.js | `./scripts/start-frontend.ps1` | `python scripts/dev.py frontend` | `http://127.0.0.1:3001/workspace` |
+
+The browser sends API requests, streamed runs, and WebSocket connections directly
+to the Gateway. The backend command allows the exact frontend origin for
+credentialed CORS. Use `127.0.0.1` for both URLs so the login and CSRF cookies
+are available across the two ports. The first launch asks you to create an
+administrator account and password. The earliest existing administrator with a
+local password remains the sign-in account on an upgraded installation. Account
+IDs and existing data are retained.
+
+Next.js refreshes the page when frontend source changes. Uvicorn reloads the
+Gateway worker when backend source changes. Each command writes to its own
+terminal and stops with Ctrl+C. The combined launcher reports port conflicts
+with other applications before restarting the services. To use different ports,
+pass `-BackendPort` or `-FrontendPort` to the combined launcher, or pass matching
+values to both individual scripts. The corresponding Python flags are
+`--backend-port` and `--frontend-port`. The Make equivalents with default
+ports are `make dev-backend` and `make dev-frontend`.
+
+### Local startup with the bundled proxy
+
+The existing `make dev` stack uses the bundled Nginx configuration. On Windows,
+`./scripts/start-local.ps1` runs that stack and may reclaim ports 8001, 3000, and
+2026. Use `-SkipInstall` to reuse installed dependencies, `-Stop` to shut down,
+or `-NginxOnly` to start just its proxy. The PowerShell wrapper looks for GNU
+Make on PATH and in the saved Windows system and user PATH entries.
 
 For daily use, run `./scripts/start-local.ps1 -Production -SkipInstall` to build
 the optimized frontend and start the local stack in the background. Omit

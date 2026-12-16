@@ -14,7 +14,7 @@ $roots = @(foreach ($line in ([Console]::In.ReadToEnd() -split '\r?\n')) {
 })
 if (!$roots.Count) { throw 'No Windows checkout paths were supplied.' }
 
-$ports = 8001, 3000, 2026, 2027
+$ports = 8001, 3000, 2026
 
 function Test-CheckoutProcess($process) {
     $command = ' ' + ([string]$process.CommandLine).Replace('/', '\')

@@ -28,7 +28,7 @@ class Resource(Model):
 class Connection(Model):
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")
-    provider_factory: str = "deerflow_extension_knowledge_management.weknora:WeKnoraManagement"
+    provider_factory: str | None = None
     provider_config: dict[str, Any] = Field(default_factory=dict, repr=False)
     resources: tuple[Resource, ...] = Field(min_length=1, max_length=200)
 

@@ -201,6 +201,8 @@ services:
     env_file:
       - path: ${DEER_FLOW_COMPOSE_ENV_FILE:-../.env}
         required: false
+      - path: ../.env.r2
+        required: false
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

@@ -118,3 +118,6 @@ backend/extensions/sources/**/*.key
 backend/extensions/sources/**/*.pem
 backend/extensions/sources/**/*.p12
 backend/extensions/sources/**/*.pfx
+
+# Private Cloudflare R2 credentials
+.env.r2

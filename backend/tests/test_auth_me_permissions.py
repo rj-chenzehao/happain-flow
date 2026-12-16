@@ -128,6 +128,18 @@ def _enable_authorization(monkeypatch, provider) -> None:
 # ── Route-level wiring ────────────────────────────────────────────────────
 
 
+def test_only_the_local_administrator_can_sign_in(client):
+    response = client.post("/api/v1/auth/initialize", json={"email": "local-admin", "password": "Secure!LocalPass42"})
+    assert response.status_code == 201
+    client.cookies.clear()
+    response = client.post("/api/v1/auth/login/local", data={"username": "local-admin", "password": "Secure!LocalPass42"})
+    assert response.status_code == 200
+    assert client.get("/api/v1/auth/me").json()["email"] == "local-admin"
+    assert client.post("/api/v1/auth/register", json={}, headers={"X-CSRF-Token": client.cookies["csrf_token"]}).status_code == 404
+    assert client.get("/api/v1/auth/providers").status_code == 404
+    assert client.post("/api/v1/auth/initialize", json={"email": "backup-admin", "password": "Secure!LocalPass42"}).status_code == 409
+
+
 def test_me_lists_all_route_permissions_when_authorization_disabled(client):
     _initialize_admin(client)
     res = client.get("/api/v1/auth/me")

@@ -1,6 +1,82 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockLangGraphAPI } from "./utils/mock-api";
+import { MOCK_THREAD_ID, mockLangGraphAPI } from "./utils/mock-api";
+
+test("workspace text size updates the chat and settings and survives a reload", async ({
+  page,
+}) => {
+  const answer = "This message uses the workspace text size.";
+  mockLangGraphAPI(page, {
+    threads: [
+      {
+        thread_id: MOCK_THREAD_ID,
+        title: "Typography settings",
+        messages: [
+          { type: "human", id: "question", content: "Show a sample." },
+          { type: "ai", id: "answer", content: answer },
+        ],
+      },
+    ],
+  });
+  await page.route(
+    /\/api\/(?:assets\/status|video-creator\/status|extensions\/happain\.thesis\/status)$/,
+    (route) => route.fulfill({ json: { available: false } }),
+  );
+  await page.route("**/coordination-tasks?*", (route) =>
+    route.fulfill({ json: { tasks: [], total: 0 } }),
+  );
+  await page.goto(
+    "/workspace/chats/" + MOCK_THREAD_ID + "?settings=appearance",
+  );
+  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
+  const heading = dialog.getByText("Text size", { exact: true });
+  const sizeOptions = dialog.getByRole("group", { name: "Text size" });
+  const sidebar = page.locator("[data-sidebar='sidebar']");
+  const settingsButton = sidebar.getByRole("button", {
+    name: "Settings",
+    exact: true,
+    includeHidden: true,
+  });
+  const composer = page.locator("textarea");
+  const reply = page.getByText(answer, { exact: true });
+  const body = page.locator("body");
+
+  await expect(sizeOptions.getByRole("radio", { name: "Small" })).toBeChecked();
+  await expect(body).toHaveCSS("font-size", "14px");
+  const measureText = () =>
+    Promise.all(
+      [heading, settingsButton, composer, reply].map((text) =>
+        text.evaluate((element) =>
+          parseFloat(getComputedStyle(element).fontSize),
+        ),
+      ),
+    );
+  const small = await measureText();
+  const buttonHeight = await settingsButton.evaluate(
+    (button) => button.clientHeight,
+  );
+
+  await sizeOptions.getByRole("radio", { name: "Standard" }).click();
+  await expect(body).toHaveCSS("font-size", "16px");
+  const standard = await measureText();
+  expect(standard.every((size, index) => size > small[index]!)).toBe(true);
+
+  await sizeOptions.getByRole("radio", { name: "Large" }).click();
+  await expect(body).toHaveCSS("font-size", "18px");
+  const large = await measureText();
+  expect(large.every((size, index) => size > standard[index]!)).toBe(true);
+  expect(await settingsButton.evaluate((button) => button.clientHeight)).toBe(
+    buttonHeight,
+  );
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page).not.toHaveURL(/settings=appearance/);
+  await page.reload();
+  await expect(body).toHaveCSS("font-size", "18px");
+  await settingsButton.click();
+  await expect(sizeOptions.getByRole("radio", { name: "Large" })).toBeChecked();
+});
 
 test("account notification setting survives clearing browser storage", async ({
   page,
@@ -52,9 +128,8 @@ test("account notification setting survives clearing browser storage", async ({
     await page.goto("/workspace/chats/new");
     await page
       .locator("[data-sidebar='sidebar']")
-      .getByRole("button", { name: /Settings and more/ })
+      .getByRole("button", { name: "Settings", exact: true })
       .click();
-    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
     await dialog
       .getByRole("button", { name: "Notification", exact: true })

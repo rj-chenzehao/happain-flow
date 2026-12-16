@@ -1,5 +1,8 @@
 # Service topology details
 
+The [two-terminal local development commands](guide/deployment.md#local-development-in-two-terminals)
+connect the browser directly to Gateway for REST and LangGraph requests.
+
 Keep the dedicated `/api/threads/{thread_id}/browser/stream` and
 `/api/threads/{thread_id}/computer/stream` WebSocket regexes before the generic
 threads regex in Docker, local and Helm nginx configs. Upgrade headers and the

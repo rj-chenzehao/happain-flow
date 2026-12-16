@@ -67,8 +67,7 @@ async function refuseNotificationConstruction(page: Page) {
 async function openNotificationSettings(page: Page) {
   await page.goto("/workspace/chats/new");
   const sidebar = page.locator("[data-sidebar='sidebar']");
-  await sidebar.getByRole("button", { name: /Settings and more/ }).click();
-  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await sidebar.getByRole("button", { name: "Settings", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Notification" }).click();

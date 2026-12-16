@@ -37,7 +37,7 @@ class LocalAuthProvider(AuthProvider):
             return None
 
         user = await self._repo.get_user_by_email(email)
-        if user is None:
+        if user is None or user.system_role != "admin" or str(user.id) != await self._repo.get_primary_admin_id():
             return None
 
         # Operator-disabled account (#3462 gap 3): no password is even
@@ -67,7 +67,9 @@ class LocalAuthProvider(AuthProvider):
         return user
 
     async def get_user(self, user_id: str) -> User | None:
-        """Get user by ID."""
+        """Resolve only the local administrator for session authentication."""
+        if user_id != await self._repo.get_primary_admin_id():
+            return None
         return await self._repo.get_user_by_id(user_id)
 
     async def create_user(self, email: str, password: str | None = None, system_role: str = "user", needs_setup: bool = False) -> User:

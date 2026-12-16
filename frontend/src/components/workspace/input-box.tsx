@@ -10,12 +10,15 @@ import {
   GraduationCapIcon,
   LightbulbIcon,
   Loader2Icon,
+  MusicIcon,
+  FolderOpenIcon,
   PaperclipIcon,
   PlusIcon,
   RocketIcon,
   SparklesIcon,
   TargetIcon,
   Undo2Icon,
+  VideoIcon,
   XIcon,
   ZapIcon,
 } from "lucide-react";
@@ -37,7 +40,6 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
-
 
 import {
   PromptInput,
@@ -71,8 +73,11 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { AssetPicker } from "@/components/workspace/assets/picker";
 import type { Agent } from "@/core/agents/types";
 import { fetch } from "@/core/api/fetcher";
+import { attachLibraryAsset } from "@/core/asset-business";
+import { useAssetsStatus, type AssetEntry } from "@/core/assets";
 import { useAuth } from "@/core/auth/AuthProvider";
 import { getBackendBaseURL } from "@/core/config";
 import {
@@ -121,6 +126,7 @@ import {
 } from "@/core/sidecar";
 import { parseSlashSkillReference } from "@/core/skills";
 import { useSkills } from "@/core/skills/hooks";
+import { isStaticWebsiteOnly } from "@/core/static-mode";
 import { DEFAULT_MAX_SUGGESTIONS } from "@/core/suggestions/api";
 import { useSuggestionsConfig } from "@/core/suggestions/hooks";
 import {
@@ -172,6 +178,7 @@ import {
 
 import { ContextUsageRing } from "./context-usage-ring";
 import { useMaybeWorkerPanel } from "./coordination/context";
+import { CreatorFormPanel } from "./creator-form";
 import { InputAttachment } from "./input-attachment";
 import {
   abortGoalRequest,
@@ -225,17 +232,17 @@ import {
   ModelPickerContent,
   ModelPickerTrigger,
 } from "./model-picker-content";
-import { MusicEntry } from "./music-entry";
+import { MusicCreator } from "./music-entry";
 import { ReferenceAttachmentSummary, useMaybeSidecar } from "./sidecar";
 import { textOnlyPromptEvents } from "./text-only-prompt-events";
-import { ThesisEntry } from "./thesis-entry";
+import { ThesisCreatorForm } from "./thesis-creator-form";
 import { ToolApprovalMode } from "./tool-approval-mode";
 import { Tooltip } from "./tooltip";
 import {
   normalizeGoalStatusRead,
   type GoalChangeKind,
 } from "./use-active-goal";
-import { useVideoComposer, VideoEntry, VideoFields } from "./video-composer";
+import { useVideoComposer, VideoComposer } from "./video-composer";
 import { VoiceInputButton, VoiceInputStatus } from "./voice-input-controls";
 
 const COMPOSER_DRAFT_SAVE_DELAY_MS = 300;
@@ -514,8 +521,39 @@ export function InputBox({
   const { models } = useModels();
   const { user } = useAuth();
   const video = useVideoComposer(draftThreadId);
-  const submitVideo = video.submit;
-  const videoMode = video.active && !managedWorkerMode;
+  const showCreatorModes =
+    user?.system_role === "admin" &&
+    !managedWorkerMode &&
+    !isStaticWebsiteOnly();
+  const videoMode = video.active && showCreatorModes;
+  const showVideoComposer = videoMode && status !== "streaming";
+  const creatorScope = JSON.stringify([
+    user?.id,
+    draftAgentName ?? context.agent_name,
+    draftThreadId,
+  ]);
+  const [creatorForms, setCreatorForms] = useState<{
+    scope: string;
+    active: "music" | "thesis" | null;
+    opened: Partial<Record<"music" | "thesis", true>>;
+  }>({ scope: creatorScope, active: null, opened: {} });
+  const activeForms =
+    showCreatorModes && creatorForms.scope === creatorScope
+      ? creatorForms
+      : null;
+  const inlineCreator = activeForms?.active;
+
+  function selectCreator(mode: "video" | "music" | "thesis" | null) {
+    video.setActive(mode === "video" && !videoMode);
+    const active = mode === "video" || mode === inlineCreator ? null : mode;
+    setCreatorForms({
+      scope: creatorScope,
+      active,
+      opened: active
+        ? { ...activeForms?.opened, [active]: true }
+        : (activeForms?.opened ?? {}),
+    });
+  }
   const { thread, isMock } = useThread();
   const { attachments, textInput } = usePromptInputController();
   const setTextInput = textInput.setInput;
@@ -560,6 +598,54 @@ export function InputBox({
     refetch: refetchSkills,
   } = useSkills();
   const { data: uploadLimits } = useUploadLimits(threadId);
+  const assetStatus = useAssetsStatus();
+  const [assetPickerOpen, setAssetPickerOpen] = useState(false);
+  const attachmentAssetBusy = useRef(false);
+  const [assetAttaching, setAssetAttaching] = useState(false);
+  const assetLabel =
+    locale === "zh-CN" ? "从素材库添加" : "Attach from asset library";
+
+  async function addLibraryAsset(asset: AssetEntry) {
+    if (attachmentAssetBusy.current) return;
+    const existing = [
+      ...attachments.files.map((file) => file.file?.size ?? 0),
+      ...projectAttachments.map((file) => file.size_bytes),
+    ];
+    const size = asset.size ?? 0;
+    if (
+      uploadLimits &&
+      (size > uploadLimits.max_file_size ||
+        existing.length >= uploadLimits.max_files ||
+        existing.reduce((sum, value) => sum + value, size) >
+          uploadLimits.max_total_size)
+    ) {
+      toast.error(
+        t.uploads.limitsHint(
+          uploadLimits.max_files,
+          formatUploadSize(uploadLimits.max_file_size),
+          formatUploadSize(uploadLimits.max_total_size),
+        ),
+      );
+      return;
+    }
+    attachmentAssetBusy.current = true;
+    setAssetAttaching(true);
+    const epoch = mentionEpoch.current;
+    try {
+      await onPrepareThread?.();
+      if (epoch !== mentionEpoch.current) return;
+      const attached = await attachLibraryAsset(threadId, asset.id);
+      if (epoch !== mentionEpoch.current) return;
+      setProjectAttachments((previous) => [...previous, attached]);
+      toast.success(locale === "zh-CN" ? "已添加素材" : "Asset attached");
+    } catch {
+      if (epoch === mentionEpoch.current)
+        toast.error(t.inputBox.mentionAttachFailed);
+    } finally {
+      attachmentAssetBusy.current = false;
+      setAssetAttaching(false);
+    }
+  }
   const promptRootRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const inlineSkillTextRef = useRef<HTMLSpanElement | null>(null);
@@ -1891,12 +1977,6 @@ export function InputBox({
 
   const handleSubmit = useCallback(
     async (message: PromptInputMessage, event: FormEvent<HTMLFormElement>) => {
-      if (videoMode) {
-        if (status === "streaming" || disabled || inputLocked || voiceListening) {
-          throw new Error("video_request_pending");
-        }
-        return submitVideo(message.text);
-      }
       // Keep the draft until recording and transcription have completed.
       if (voiceListening)
         return Promise.reject(new Error("voice-input-active"));
@@ -2117,8 +2197,6 @@ export function InputBox({
       sidecar?.conversationQuotes.length,
       status,
       submitThreadMessage,
-      submitVideo,
-      videoMode,
       t.coordinationTasks.textOnly,
       t.inputBox.goalTooLong,
       t.inputBox.pleaseWaitStreaming,
@@ -2203,6 +2281,7 @@ export function InputBox({
     [builtinSlashCommands, hasInlineReferences, slashCommandQuery],
   );
   const showCommandSuggestions =
+    !showVideoComposer &&
     !managedWorkerMode &&
     !disabled &&
     textareaFocused &&
@@ -2216,8 +2295,10 @@ export function InputBox({
     inputLocked ||
     polishingInput ||
     mentionBusy ||
+    assetAttaching ||
     runInputSending;
   const showMentions =
+    !showVideoComposer &&
     !managedWorkerMode &&
     !disabled &&
     !polishingInput &&
@@ -3528,12 +3609,16 @@ export function InputBox({
       onDragEndCapture={() =>
         suggestionEditHistoryRef.current?.history.endDrag()
       }
-      onInputCapture={handleSuggestionEdit}
-      onKeyDownCapture={handleVoiceKeyDown}
+      onInputCapture={showVideoComposer ? undefined : handleSuggestionEdit}
+      onKeyDownCapture={showVideoComposer ? undefined : handleVoiceKeyDown}
       onSubmitCapture={(event) => {
         // PromptInput captures the text before resolving attachments. Capture
         // its validation state in the same event so later edits stay separate.
-        if (!managedWorkerMode && suggestionPlaceholderFor(textInput.value)) {
+        if (
+          !showVideoComposer &&
+          !managedWorkerMode &&
+          suggestionPlaceholderFor(textInput.value)
+        ) {
           unfinishedSuggestionSubmissions.current.add(event.nativeEvent);
         }
       }}
@@ -3543,7 +3628,7 @@ export function InputBox({
         isWelcomeMode ? "gap-4" : "gap-2",
       )}
     >
-      {showFollowups && (
+      {showFollowups && !showVideoComposer && (
         <div className="flex items-center justify-center pb-1">
           <div className="flex items-center gap-2">
             {followupsLoading ? (
@@ -3659,26 +3744,63 @@ export function InputBox({
           </div>
         </div>
       )}
-      {video.canAccess &&
-        !managedWorkerMode &&
-        !composerLocked &&
-        status !== "streaming" && (
-          <VideoEntry
-            video={video}
-            onOpen={() => {
-              video.setActive(true);
-              promptRootRef.current?.querySelector("textarea")?.focus();
-            }}
-          />
+      {extraHeader &&
+        showCreatorModes &&
+        !showVideoComposer &&
+        !inlineCreator && (
+          <div className="hidden justify-center sm:flex">{extraHeader}</div>
         )}
-      {user?.system_role === "admin" &&
-        !managedWorkerMode &&
-        !composerLocked &&
-        status !== "streaming" && <MusicEntry userId={user.id} />}
-      {user?.system_role === "admin" &&
-        !managedWorkerMode &&
-        !composerLocked &&
-        status !== "streaming" && <ThesisEntry />}
+      {showCreatorModes && status !== "streaming" && (
+        <div
+          aria-label={t.creator.label}
+          role="group"
+          className="relative z-10 flex flex-wrap gap-2"
+        >
+          {(
+            [
+              { mode: "video", title: t.creator.video, icon: VideoIcon },
+              { mode: "music", title: t.creator.music, icon: MusicIcon },
+              {
+                mode: "thesis",
+                title: t.creator.thesis,
+                icon: GraduationCapIcon,
+              },
+            ] as const
+          ).map(({ mode, title, icon }) => {
+            const selected =
+              mode === "video" ? videoMode : inlineCreator === mode;
+            return (
+              <Suggestion
+                key={mode}
+                icon={icon}
+                suggestion={title}
+                aria-pressed={selected}
+                title={
+                  mode === "video" && selected
+                    ? t.creator.videoForm.close
+                    : undefined
+                }
+                disabled={
+                  (!selected && (composerLocked || voiceListening)) ||
+                  video.pending ||
+                  video.uploading
+                }
+                className={cn(
+                  "min-h-9 px-3 py-1.5 text-sm sm:min-h-8",
+                  selected &&
+                    "border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground dark:bg-primary",
+                )}
+                onClick={() => selectCreator(mode)}
+              >
+                {title}
+                {selected && (
+                  <XIcon aria-hidden="true" className="opacity-70" />
+                )}
+              </Suggestion>
+            );
+          })}
+        </div>
+      )}
       <PromptInput
         className={cn(
           "bg-background/85 relative z-10 rounded-2xl backdrop-blur-sm transition-all duration-300 ease-out *:data-[slot='input-group']:rounded-2xl",
@@ -3686,10 +3808,16 @@ export function InputBox({
             "shadow-primary/10 ring-primary/25 shadow-lg ring-1",
           className,
         )}
-        disabled={composerLocked}
+        disabled={composerLocked || !!inlineCreator || showVideoComposer}
         multiple
         {...props}
-        globalDrop={!managedWorkerMode && (props.globalDrop ?? true)}
+        hidden={!!inlineCreator || showVideoComposer || props.hidden}
+        globalDrop={
+          !inlineCreator &&
+          !showVideoComposer &&
+          !managedWorkerMode &&
+          (props.globalDrop ?? true)
+        }
         maxFiles={managedWorkerMode ? 0 : props.maxFiles}
         onSubmit={handleSubmit}
       >
@@ -3699,7 +3827,7 @@ export function InputBox({
             className="border-primary/30 bg-primary/5 pointer-events-auto absolute inset-0 z-20 animate-pulse cursor-wait rounded-2xl border opacity-80"
           />
         )}
-        {extraHeader && (
+        {extraHeader && !showCreatorModes && (
           <div className="absolute top-0 right-0 left-0 z-10">
             <div className="absolute right-0 bottom-0 left-0 flex items-center justify-center">
               {extraHeader}
@@ -3707,7 +3835,6 @@ export function InputBox({
           </div>
         )}
         <PromptInputHeader className="flex-wrap px-3 pt-3 pb-0 empty:hidden">
-          {videoMode && <VideoFields video={video} />}
           {!!conversationCapability.error &&
             inlineRefs.some((ref) => ref.kind === "conversation") && (
               <div role="alert" className="w-full text-xs">
@@ -3786,10 +3913,10 @@ export function InputBox({
             />
           )}
         </PromptInputHeader>
-        <div className="min-h-16 w-full min-w-0 px-3 py-3">
+        <div className="w-full min-w-0 px-3 py-3">
           {hasInlineReferences || inlineEditorActive ? (
             <div
-              className="max-h-48 min-h-6 w-full min-w-0 cursor-text overflow-y-auto text-base leading-7 break-words whitespace-pre-wrap md:text-sm"
+              className="max-h-72 min-h-18 w-full min-w-0 cursor-text overflow-y-auto text-base leading-7 break-words whitespace-pre-wrap md:text-sm"
               onClick={(event) => {
                 if (event.target === event.currentTarget) {
                   focusContentEditableEnd(inlineSkillTextRef.current);
@@ -3845,7 +3972,7 @@ export function InputBox({
                 role="textbox"
                 suppressContentEditableWarning
                 className={cn(
-                  "block min-h-6 outline-none",
+                  "block min-h-18 outline-none",
                   "before:text-muted-foreground before:pointer-events-none",
                   "data-[empty=true]:before:content-[attr(data-placeholder)]",
                   composerLocked && "cursor-not-allowed opacity-50",
@@ -3855,12 +3982,12 @@ export function InputBox({
             </div>
           ) : (
             <PromptInputTextarea
-              className="min-h-6! w-full min-w-0 p-0! leading-6!"
+              className="max-h-72 min-h-18! w-full min-w-0 p-0! leading-6!"
               disabled={composerLocked}
               aria-label={
                 managedWorkerMode ? t.coordinationTasks.followUp : undefined
               }
-              placeholder={videoMode ? (locale === "zh-CN" ? "填写视频主题，例如：用一分钟讲清什么是向量检索" : "Enter a video topic, such as how vector search works") : t.inputBox.placeholder}
+              placeholder={t.inputBox.placeholder}
               maxLength={managedWorkerMode ? 16384 : undefined}
               autoFocus={autoFocus}
               defaultValue={initialValue}
@@ -3910,6 +4037,27 @@ export function InputBox({
                 disabled={composerLocked}
                 uploadLimits={uploadLimits}
               />
+              {!isMock && assetStatus.data?.available && (
+                <>
+                  <PromptInputButton
+                    type="button"
+                    aria-label={assetLabel}
+                    title={assetLabel}
+                    className="px-2!"
+                    disabled={composerLocked || assetAttaching}
+                    onClick={() => setAssetPickerOpen(true)}
+                  >
+                    <FolderOpenIcon className="size-3" />
+                  </PromptInputButton>
+                  <AssetPicker
+                    key={threadId}
+                    open={assetPickerOpen}
+                    onOpenChange={setAssetPickerOpen}
+                    title={assetLabel}
+                    onSelect={(asset) => void addLibraryAsset(asset)}
+                  />
+                </>
+              )}
               <Tooltip
                 content={
                   polishingInput
@@ -4333,8 +4481,6 @@ export function InputBox({
                     mentionBusy ||
                     runInputSending
                   : composerLocked || voiceListening) ||
-                (videoMode &&
-                  (!video.available || video.pending || video.uploading)) ||
                 stopDenied ||
                 sendDenied ||
                 (status !== "streaming" && conversationReferencesUnavailable)
@@ -4353,11 +4499,48 @@ export function InputBox({
           </PromptInputTools>
         </PromptInputFooter>
       </PromptInput>
+      {showVideoComposer && (
+        <VideoComposer
+          key={creatorScope}
+          video={video}
+          locked={composerLocked || voiceListening}
+        />
+      )}
+      {activeForms?.opened.music && (
+        <div
+          key={creatorScope + "music"}
+          hidden={inlineCreator !== "music"}
+          className="relative z-10"
+        >
+          <CreatorFormPanel
+            title={t.creator.music}
+            onClose={() => selectCreator(null)}
+          >
+            <MusicCreator inline />
+          </CreatorFormPanel>
+        </div>
+      )}
+      {activeForms?.opened.thesis && (
+        <div
+          key={creatorScope + "thesis"}
+          hidden={inlineCreator !== "thesis"}
+          className="relative z-10"
+        >
+          <CreatorFormPanel
+            title={t.creator.thesis}
+            onClose={() => selectCreator(null)}
+          >
+            <ThesisCreatorForm inline />
+          </CreatorFormPanel>
+        </div>
+      )}
       {!isWelcomeMode && (
         <div className="bg-background absolute right-0 -bottom-[17px] left-0 z-0 h-4"></div>
       )}
 
       {isWelcomeMode &&
+        !videoMode &&
+        !inlineCreator &&
         searchParams.get("mode") !== "skill" &&
         !showCommandSuggestions &&
         !showMentions && (

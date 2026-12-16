@@ -27,7 +27,6 @@ export interface NavGateContext {
   user: Pick<User, "permissions"> | null;
   staticMode: boolean;
   agentsEnabled: boolean;
-  assetsEnabled: boolean;
   thesisAdminEnabled?: boolean;
 }
 
@@ -52,6 +51,7 @@ export const DEFAULT_NAV_LAYOUT: NavLayout = {
     "scheduled-tasks",
     "usage",
     "capabilities",
+    "assets",
     "admin-center",
   ],
   more: [],

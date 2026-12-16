@@ -166,6 +166,10 @@ function mockCommandRequests(
   configReady?: Promise<void>,
   videoStatus?: () => Response,
   thesisStatus?: () => Response,
+  creatorRequest?: (
+    url: string,
+    init?: RequestInit,
+  ) => Response | Promise<Response> | undefined,
 ) {
   const fetchMock = rs.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -175,6 +179,8 @@ function mockCommandRequests(
           : input instanceof URL
             ? input.href
             : input.url;
+      const creatorResponse = creatorRequest?.(url, init);
+      if (creatorResponse) return creatorResponse;
       const isCommand = url.endsWith("/goal") || url.endsWith("/compact");
       if (isCommand) {
         events.push(init?.method ?? "GET");
@@ -205,7 +211,7 @@ const UNFINISHED_TEMPLATE_MESSAGE =
   "Replace the suggestion placeholder before sending.";
 
 describe("InputBox video production", () => {
-  it("keeps the entry visible during a service outage and retries on click", async () => {
+  it("opens the form during a service outage and retries from the form", async () => {
     const videoStatus = rs.fn(() => Response.json({ available: true }));
     videoStatus.mockImplementationOnce(() =>
       Response.json({ detail: "video_service_unavailable" }, { status: 503 }),
@@ -214,26 +220,34 @@ describe("InputBox video production", () => {
     renderComposer({ onSubmit: rs.fn(), systemRole: "admin", locale: "en-US" });
 
     const entry = await screen.findByRole("button", { name: "Create video" });
-    expect(screen.getByText(/Video service is unavailable/)).toBeTruthy();
-    fireEvent.click(entry);
-    await screen.findByRole("link", { name: "Video projects" });
-
     fireEvent.click(entry);
     expect(entry.getAttribute("aria-pressed")).toBe("true");
+    await screen.findByText(/The service is unavailable/);
     const ratio = screen.getByRole("combobox", { name: "Aspect ratio" });
     fireEvent.change(ratio, { target: { value: "16:9" } });
-    fireEvent.click(screen.getByRole("button", { name: "Exit video mode" }));
-    expect(entry.getAttribute("aria-pressed")).toBe("false");
-    expect(screen.queryByRole("combobox", { name: "Aspect ratio" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole<HTMLSelectElement>("combobox", {
+          name: "Background music",
+        }).disabled,
+      ).toBe(false);
+    });
+
     fireEvent.click(entry);
+    expect(screen.queryByRole("combobox", { name: "Aspect ratio" })).toBeNull();
+    expect(entry.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Create video" }));
     expect(
       screen.getByRole<HTMLSelectElement>("combobox", { name: "Aspect ratio" })
         .value,
     ).toBe("16:9");
   });
 
-  it("hides the entry when the Gateway denies the account access", async () => {
-    const videoStatus = rs.fn(() => Response.json({}, { status: 403 }));
+  it("shows the reason when the Gateway denies the administrator access", async () => {
+    const videoStatus = rs.fn(() =>
+      Response.json({ detail: "assets_access_denied" }, { status: 403 }),
+    );
     mockCommandRequests([], undefined, undefined, videoStatus);
     renderComposer({
       onSubmit: rs.fn(),
@@ -241,30 +255,238 @@ describe("InputBox video production", () => {
       locale: "en-US",
     });
     await waitFor(() => expect(videoStatus).toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: "Create video" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create video" }));
+    await screen.findByText("Sign in as an administrator to submit.");
+    expect(screen.getByRole("textbox", { name: "Video topic" })).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled,
+    ).toBe(true);
+  });
+
+  it("validates fields, isolates drafts and reuses the request ID when retrying", async () => {
+    const first = deferred<Response>();
+    const requests: unknown[] = [];
+    const bgm = "a".repeat(64);
+    mockCommandRequests(
+      [],
+      undefined,
+      undefined,
+      () => Response.json({ available: true }),
+      undefined,
+      (url, init) => {
+        if (url.endsWith("/video-creator/bgm"))
+          return Response.json([{ id: bgm, name: "Evening piano" }]);
+        if (url.endsWith("/video-creator/projects")) {
+          if (typeof init?.body !== "string")
+            throw new Error("Expected video project JSON");
+          requests.push(JSON.parse(init.body));
+          return requests.length === 1
+            ? first.promise
+            : Response.json({ id: "video-project" });
+        }
+      },
+    );
+    const onSubmit = rs.fn();
+    const { container, showThread } = renderComposer({
+      onSubmit,
+      systemRole: "admin",
+      locale: "en-US",
+    });
+    typeText(container, "Chat draft");
+    fireEvent.click(screen.getByRole("button", { name: "Create video" }));
+    const form = screen.getByRole("form", { name: "Create video" });
+    const topic = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Video topic",
+    });
+    await screen.findByRole("option", { name: "Evening piano" });
+    fireEvent.submit(form);
+    expect(topic.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(topic, { target: { value: "  Explain vector search  " } });
+    fireEvent.submit(form);
+    const music = screen.getByRole("combobox", { name: "Background music" });
+    expect(music.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(music, { target: { value: bgm } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Aspect ratio" }), {
+      target: { value: "16:9" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Duration" }), {
+      target: { value: "custom" },
+    });
+    const seconds = screen.getByRole("textbox", { name: "Custom seconds" });
+    fireEvent.change(seconds, { target: { value: "74" } });
+    fireEvent.submit(form);
+    expect(seconds.getAttribute("aria-invalid")).toBe("true");
+    expect(requests).toHaveLength(0);
+
+    fireEvent.change(seconds, { target: { value: "90" } });
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({
+      theme: "Explain vector search",
+      bgm,
+      ratio: "16:9",
+      seconds: 90,
+    });
+    await act(async () => first.resolve(Response.json({}, { status: 503 })));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Create video" }));
+    expect(container.querySelector("textarea")?.value).toBe("Chat draft");
+    fireEvent.click(screen.getByRole("button", { name: "Create video" }));
+    expect(
+      screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Video topic" })
+        .value,
+    ).toBe("  Explain vector search  ");
+    fireEvent.submit(screen.getByRole("form", { name: "Create video" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]).toEqual(requests[0]);
+    expect(onSubmit).not.toHaveBeenCalled();
+    showThread("ready", "another-chat");
+    expect(screen.queryByRole("form", { name: "Create video" })).toBeNull();
+    showThread("ready", "thread-1");
+    expect(
+      screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Video topic" })
+        .value,
+    ).toBe("  Explain vector search  ");
   });
 });
 
-describe("InputBox thesis project entry", () => {
-  it("shows the card when the Gateway enables project creation", async () => {
-    const thesisStatus = rs.fn(() => Response.json({ available: true }));
+describe("InputBox creator forms", () => {
+  it("keeps all three cards above the input and preserves form and chat drafts when switching", async () => {
+    const thesisStatus = () => Response.json({}, { status: 404 });
     mockCommandRequests([], undefined, undefined, undefined, thesisStatus);
-    renderComposer({ onSubmit: rs.fn(), systemRole: "admin", locale: "en-US" });
-
+    const { container } = renderComposer({
+      onSubmit: rs.fn(),
+      systemRole: "admin",
+      locale: "en-US",
+      isWelcomeMode: true,
+    });
+    typeText(container, "My chat draft");
+    const modes = screen.getByRole("group", { name: "Creation modes" });
+    expect(modes.querySelectorAll("button")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Create music" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
+      target: { value: "Evening" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Thesis project development" }),
+    );
+    await screen.findByText(/thesis service is unavailable/);
     expect(
-      await screen.findByRole("button", { name: "Thesis project development" }),
-    ).toBeTruthy();
+      screen.getByRole<HTMLButtonElement>("button", { name: "Start analysis" })
+        .disabled,
+    ).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "Project title" }), {
+      target: { value: "Library project" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create music" }));
+    expect(
+      screen.getByRole<HTMLInputElement>("textbox", {
+        name: "Title",
+      }).value,
+    ).toBe("Evening");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Thesis project development" }),
+    );
+    expect(
+      screen.getByRole<HTMLInputElement>("textbox", { name: "Project title" })
+        .value,
+    ).toBe("Library project");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(container.querySelector("textarea")?.value).toBe("My chat draft");
   });
 
-  it("hides the card when the Gateway rejects the account", async () => {
-    const thesisStatus = rs.fn(() => Response.json({}, { status: 403 }));
-    mockCommandRequests([], undefined, undefined, undefined, thesisStatus);
-    renderComposer({ onSubmit: rs.fn(), systemRole: "admin", locale: "en-US" });
+  it("submits music and thesis fields to their own project APIs", async () => {
+    const draftRequests: unknown[] = [];
+    mockCommandRequests(
+      [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (url, init) => {
+        if (
+          url.endsWith("/music-creator/status") ||
+          url.endsWith("/happain.thesis/status")
+        )
+          return Response.json({ available: true });
+        if (url.endsWith("/happain.thesis/templates"))
+          return Response.json({
+            items: [{ id: "template-1", name: "Starter" }],
+          });
+        if (
+          url.endsWith("/music-creator/generate") ||
+          url.endsWith("/happain.thesis/projects")
+        ) {
+          if (typeof init?.body !== "string") {
+            throw new Error("Expected a JSON creator request body");
+          }
+          draftRequests.push(JSON.parse(init.body));
+          return Response.json(
+            url.endsWith("/generate")
+              ? { clip_ids: [] }
+              : { id: "new-project" },
+          );
+        }
+      },
+    );
+    const onSubmit = rs.fn();
+    renderComposer({ onSubmit, systemRole: "admin", locale: "en-US" });
+    fireEvent.click(screen.getByRole("button", { name: "Create music" }));
+    const title = screen.getByRole("textbox", { name: "Title" });
+    fireEvent.change(title, { target: { value: "Evening" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Music style" }), {
+      target: { value: "Ambient piano" },
+    });
+    const generate = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Generate instrumental music with Suno",
+    });
+    await waitFor(() => expect(generate.disabled).toBe(false));
+    fireEvent.submit(generate.form!);
+    await waitFor(() =>
+      expect(draftRequests[0]).toMatchObject({
+        title: "Evening",
+        description: "Ambient piano",
+      }),
+    );
 
-    await waitFor(() => expect(thesisStatus).toHaveBeenCalled());
-    expect(
-      screen.queryByRole("button", { name: "Thesis project development" }),
-    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Thesis project development" }),
+    );
+    await screen.findByRole("option", { name: "Starter" });
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Scaffold template" }),
+      { target: { value: "template-1" } },
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Project title" }), {
+      target: { value: "Library" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Project description" }),
+      { target: { value: "Catalog books" } },
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Destination repository path" }),
+      { target: { value: "library-app" } },
+    );
+    const create = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Start analysis",
+    });
+    fireEvent.submit(create.form!);
+    await waitFor(() =>
+      expect(draftRequests[1]).toMatchObject({
+        title: "Library",
+        description: "Catalog books",
+        repository_path: "library-app",
+        template_id: "template-1",
+      }),
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps creation modes out of regular accounts", () => {
+    renderComposer({ onSubmit: rs.fn(), systemRole: "user", locale: "en-US" });
+    expect(screen.queryByRole("group", { name: "Creation modes" })).toBeNull();
   });
 });
 

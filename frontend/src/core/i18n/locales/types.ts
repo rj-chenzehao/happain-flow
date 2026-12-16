@@ -186,7 +186,6 @@ export interface Translations {
       | "knowledgeCenter"
       | "skillEvolution"
       | "runPostmortem"
-      | "weknora"
       | "lightrag"
       | "example",
       {
@@ -525,6 +524,40 @@ export interface Translations {
     truncatedUnavailable: string;
     symlinkUnavailable: string;
     truncatedSummary: string;
+  };
+
+  creator: {
+    label: string;
+    video: string;
+    videoTopic: string;
+    videoForm: {
+      bgm: string;
+      chooseBgm: string;
+      savedBgm: string;
+      uploadBgm: string;
+      assetLibrary: string;
+      analyzing: string;
+      reloadBgm: string;
+      ratio: string;
+      portrait: string;
+      landscape: string;
+      duration: string;
+      custom: string;
+      seconds: string;
+      listen: string;
+      topicPlaceholder: string;
+      close: string;
+    };
+    music: string;
+    musicTitle: string;
+    musicStyle: string;
+    thesis: string;
+    checking: string;
+    unavailable: string;
+    ownerRequired: string;
+    accessDenied: string;
+    thesisUnavailable: string;
+    retry: string;
   };
 
   // Input Box
@@ -1548,13 +1581,7 @@ export interface Translations {
 
   // Workspace
   workspace: {
-    officialWebsite: string;
     githubTooltip: string;
-    settingsAndMore: string;
-    visitGithub: string;
-    reportIssue: string;
-    contactUs: string;
-    about: string;
     logout: string;
     gatewayUnavailable: string;
     gatewayUnavailableRetrying: string;
@@ -2135,7 +2162,6 @@ export interface Translations {
       memory: string;
       subagents: string;
       notification: string;
-      about: string;
     };
     memory: {
       title: string;
@@ -2213,6 +2239,12 @@ export interface Translations {
       };
     };
     appearance: {
+      fontSize: {
+        title: string;
+        small: string;
+        standard: string;
+        large: string;
+      };
       themeTitle: string;
       themeDescription: string;
       system: string;

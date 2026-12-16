@@ -14,7 +14,7 @@ Each base returns the intersection of configured management operations and the a
 
 Processing options reflect each base: graph controls require graph support; chunk controls require a valid non-parent-child chunking configuration. Local credential validation fails before HTTP with `ManagementCredentialUnavailable`, mapped to `503` without reconciliation guidance.
 
-The supplied WeKnora adapter exposes ingest, status, reprocess and cancel. Upload returns the Provider's native document identity. The Provider owns queues, parser/chunker/embedding work, Wiki generation, entity extraction and index storage. No local scheduler is involved.
+A configured provider can expose ingest, status, reprocess and cancel. Upload returns the Provider's native document identity. The Provider owns queues, parser/chunker/embedding work, Wiki generation, entity extraction and index storage. No local scheduler is involved.
 
 ## State and uncertainty
 
@@ -31,4 +31,4 @@ content. These diagnostics do not provide durable admission or processing Trace.
 
 ## Compatibility
 
-No changes are made to `knowledge_scope`, retrieval tools, source artifacts, frontend citation models or stored messages. Offline fixtures in `backend/tests/test_knowledge_management_extension.py` demonstrate shared dataset identity and citation replay with the existing WeKnora read-only provider. Synthetic fixture transitions are not live processing evidence.
+No changes are made to `knowledge_scope`, retrieval tools, source artifacts, frontend citation models or stored messages. The provider is responsible for using the same dataset identity as its corresponding retrieval adapter.

@@ -6,7 +6,6 @@ import asyncio
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -16,11 +15,9 @@ from app.channels.message_bus import (
     InboundMessage,
     InboundQueueClosedError,
     InboundQueueFullError,
-    InboundReservationExpiredError,
     MessageBus,
 )
 from app.channels.service import ChannelService
-from app.channels.slack import SlackChannel
 from app.channels.store import JsonChannelStore
 
 
@@ -53,18 +50,6 @@ async def test_inbound_queue_rejects_immediately_when_capacity_is_reserved() -> 
     await bus.join_inbound()
 
 
-def test_shutdown_invalidates_provider_side_reservations() -> None:
-    bus = MessageBus(inbound_queue_maxsize=2)
-    direct_reservation = bus.reserve_inbound(_message(1))
-    adapter_reservation = bus.reserve_inbound(_message(2))
-    channel = SlackChannel(bus=bus, config={})
-
-    assert bus.close_inbound() == 2
-    with pytest.raises(InboundReservationExpiredError):
-        direct_reservation.commit(_message(1))
-    direct_reservation.release()
-    assert channel._commit_reserved_inbound(adapter_reservation, _message(2)) is False
-    assert bus.inbound_queue.empty()
 
 
 def test_provider_thread_reservations_share_one_hard_capacity_limit() -> None:
@@ -89,29 +74,6 @@ def test_provider_thread_reservations_share_one_hard_capacity_limit() -> None:
         reservation.release()
 
 
-@pytest.mark.asyncio
-async def test_realtime_provider_drops_before_ack_when_queue_is_full() -> None:
-    bus = MessageBus(inbound_queue_maxsize=1)
-    await bus.publish_inbound(_message(0))
-    channel = SlackChannel(bus=bus, config={})
-    channel._loop = MagicMock()
-    channel._loop.is_running.return_value = True
-    channel._add_reaction = MagicMock()
-    channel._send_running_reply = MagicMock()
-
-    channel._handle_message_event(
-        {
-            "user": "U1",
-            "text": "overloaded",
-            "channel": "C1",
-            "ts": "1710000000.000100",
-        }
-    )
-
-    channel._add_reaction.assert_not_called()
-    channel._send_running_reply.assert_not_called()
-    channel._loop.call_soon_threadsafe.assert_not_called()
-    assert bus.inbound_queue.qsize() == 1
 
 
 @pytest.mark.asyncio
@@ -358,134 +320,10 @@ async def test_outer_shutdown_cancellation_does_not_start_an_unbounded_second_jo
     await asyncio.wait_for(bus.join_inbound(), timeout=1)
 
 
-@pytest.mark.asyncio
-async def test_provider_stop_drains_cross_thread_preparation_futures() -> None:
-    from app.channels.dingtalk import DingTalkChannel
-    from app.channels.feishu import FeishuChannel
-    from app.channels.telegram import TelegramChannel
-
-    loop = asyncio.get_running_loop()
-    providers = (
-        FeishuChannel(MessageBus(), config={}),
-        DingTalkChannel(MessageBus(), config={}),
-        TelegramChannel(MessageBus(), config={}),
-        SlackChannel(MessageBus(), config={}),
-    )
-
-    for channel in providers:
-        started = asyncio.Event()
-        cancelled = asyncio.Event()
-        release_after_cancel = asyncio.Event()
-        finished = asyncio.Event()
-
-        async def preparation() -> None:
-            started.set()
-            try:
-                await asyncio.Event().wait()
-            except asyncio.CancelledError:
-                cancelled.set()
-                await release_after_cancel.wait()
-            finally:
-                finished.set()
-
-        channel._running = True
-        channel._main_loop = loop
-        channel._open_threadsafe_future_intake()
-        scheduled = await asyncio.to_thread(
-            channel._submit_threadsafe_coroutine,
-            preparation(),
-            loop,
-            name="test_preparation",
-            msg_id="message-1",
-        )
-        assert scheduled is True
-        await asyncio.wait_for(started.wait(), timeout=1)
-
-        stop_task = asyncio.create_task(channel.stop())
-        await asyncio.wait_for(cancelled.wait(), timeout=1)
-        await asyncio.sleep(0)
-
-        assert not stop_task.done()
-        assert not finished.is_set()
-
-        release_after_cancel.set()
-        await asyncio.wait_for(stop_task, timeout=1)
-
-        assert finished.is_set()
-        assert channel._threadsafe_submissions == set()
 
 
-@pytest.mark.asyncio
-async def test_shutdown_closes_cross_thread_submission_before_task_start() -> None:
-    channel = SlackChannel(MessageBus(), config={})
-    channel._open_threadsafe_future_intake()
-    coroutine_started = False
-
-    async def preparation() -> None:
-        nonlocal coroutine_started
-        coroutine_started = True
-
-    scheduled = channel._submit_threadsafe_coroutine(
-        preparation(),
-        asyncio.get_running_loop(),
-        name="test_preparation",
-        msg_id="message-1",
-    )
-    assert scheduled is True
-
-    await asyncio.wait_for(channel._close_and_drain_threadsafe_futures(), timeout=1)
-
-    assert coroutine_started is False
-    assert channel._threadsafe_submissions == set()
 
 
-@pytest.mark.asyncio
-async def test_cancelled_cross_thread_drain_remains_retryable() -> None:
-    channel = SlackChannel(MessageBus(), config={})
-    channel._open_threadsafe_future_intake()
-    started = asyncio.Event()
-    cancellation_seen = asyncio.Event()
-    release_after_cancel = asyncio.Event()
-    finished = asyncio.Event()
-
-    async def preparation() -> None:
-        started.set()
-        try:
-            await asyncio.Event().wait()
-        except asyncio.CancelledError:
-            cancellation_seen.set()
-            await release_after_cancel.wait()
-        finally:
-            finished.set()
-
-    assert channel._submit_threadsafe_coroutine(
-        preparation(),
-        asyncio.get_running_loop(),
-        name="test_preparation",
-        msg_id="message-1",
-    )
-    await asyncio.wait_for(started.wait(), timeout=1)
-    submission = next(iter(channel._threadsafe_submissions))
-
-    first_drain = asyncio.create_task(channel._close_and_drain_threadsafe_futures())
-    await asyncio.wait_for(cancellation_seen.wait(), timeout=1)
-    first_drain.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await first_drain
-
-    assert not finished.is_set()
-    assert channel._threadsafe_submissions
-    assert not submission.completion.done()
-
-    second_drain = asyncio.create_task(channel._close_and_drain_threadsafe_futures())
-    await asyncio.sleep(0)
-    assert not second_drain.done()
-
-    release_after_cancel.set()
-    await asyncio.wait_for(second_drain, timeout=1)
-
-    assert finished.is_set()
-    assert channel._threadsafe_submissions == set()
 
 
 def test_channel_service_threads_intake_limits_into_bus_and_worker_pool() -> None:

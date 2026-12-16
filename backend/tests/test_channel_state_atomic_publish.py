@@ -10,19 +10,11 @@ reported instead of replacing the outcome.
 from __future__ import annotations
 
 import json
-import threading
 from pathlib import Path
 
-from app.channels.discord import DiscordChannel
 from app.channels.wechat import WechatChannel
 
 
-def _discord(tmp_path):
-    channel = DiscordChannel.__new__(DiscordChannel)
-    channel._thread_store_lock = threading.Lock()
-    channel._active_threads = {"a": {"thread_id": "t1"}}
-    channel._thread_store_path = tmp_path / "state" / "discord-threads.json"
-    return channel
 
 
 def _wechat(tmp_path):
@@ -51,28 +43,8 @@ def _no_sidecar(target: Path) -> bool:
     return [p.name for p in target.parent.iterdir() if p.name.startswith(prefix)] == []
 
 
-def test_discord_state_is_replaced_whole(tmp_path):
-    channel = _discord(tmp_path)
-    target = tmp_path / "state" / "discord-threads.json"
-
-    channel._persist_thread_mappings()
-
-    assert json.loads(target.read_text(encoding="utf-8")) == {"a": {"thread_id": "t1"}}
-    assert _no_sidecar(target)
 
 
-def test_discord_failed_staged_write_keeps_the_previous_mapping(tmp_path, monkeypatch):
-    channel = _discord(tmp_path)
-    target = tmp_path / "state" / "discord-threads.json"
-    target.parent.mkdir(parents=True)
-    target.write_text('{"kept": true}', encoding="utf-8")
-    _fail_staged_write(monkeypatch)
-
-    channel._persist_thread_mappings()
-
-    assert target.read_text(encoding="utf-8") == '{"kept": true}'
-    assert json.loads(target.read_text(encoding="utf-8")) == {"kept": True}
-    assert _no_sidecar(target)
 
 
 def test_wechat_state_is_replaced_whole(tmp_path):
@@ -115,21 +87,6 @@ def _fail_staged_write_and_cleanup(monkeypatch):
     monkeypatch.setattr(Path, "unlink", failing_unlink)
 
 
-def test_discord_failed_cleanup_still_reports_and_keeps_the_outcome(tmp_path, monkeypatch, caplog):
-    """A discard that fails must not escape, and both failures stay visible."""
-    channel = _discord(tmp_path)
-    target = tmp_path / "state" / "discord-threads.json"
-    target.parent.mkdir(parents=True)
-    target.write_text('{"kept": true}', encoding="utf-8")
-    _fail_staged_write_and_cleanup(monkeypatch)
-    caplog.clear()
-
-    with caplog.at_level("WARNING"):
-        channel._persist_thread_mappings()
-
-    assert target.read_text(encoding="utf-8") == '{"kept": true}'
-    assert "failed to persist thread mappings" in caplog.text
-    assert "Failed to remove temporary output file" in caplog.text
 
 
 def test_wechat_failed_cleanup_still_reports_and_keeps_the_outcome(tmp_path, monkeypatch, caplog):

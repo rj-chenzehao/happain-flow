@@ -10,10 +10,6 @@ cd backend && python -m pytest tests -q -k "knowledge_management"
 make test-blocking-io
 ```
 
-Live tests need both `DEER_FLOW_RUN_LIVE_TESTS` and
-`KNOWLEDGE_MANAGEMENT_ALLOW_WRITES`, a dedicated synthetic base and credentials
-the caller supplies. Record mock coverage and real validation separately.
-
 ## Authorization
 
 - **Administration is opt-in.** It needs an explicit grant for the exact user,
@@ -34,10 +30,6 @@ the caller supplies. Record mock coverage and real validation separately.
 - **A processing capability describes upstream configuration, not an observed
   success.** Unknown states stay unknown. A terminal parse status does not prove
   that Wiki or graph processing finished.
-- **The WeKnora mappings are pinned to one upstream release.** On a parent-child
-  base, reject chunk size and overlap overrides before the mutation, because
-  upstream derives them on its own. Empty reparse options keep the stored
-  policy.
 - **Capability options reflect the fetched base.** Omit graph controls without
   graph support, and omit chunk overrides when the base has no chunking config or
   uses parent-child chunking.

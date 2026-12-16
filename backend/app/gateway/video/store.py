@@ -238,6 +238,26 @@ class Store:
         with self.connect() as db:
             return self._task(db.execute("SELECT * FROM tasks WHERE id=?", (task,)).fetchone())
 
+    def unarchived_finals(self, owner):
+        with self.connect() as db:
+            return [
+                self._task(row)
+                for row in db.execute(
+                    """SELECT t.* FROM tasks t JOIN projects p ON t.project=p.id
+                    WHERE p.owner=? AND t.stage='final' AND t.status='complete'
+                    AND json_extract(t.output, '$.asset_archived') IS NULL ORDER BY t.rowid""",
+                    (owner,),
+                )
+            ]
+
+    def mark_archived(self, task):
+        with self.connect(write=True) as db:
+            db.execute(
+                """UPDATE tasks SET output=json_set(output, '$.asset_archived', 1)
+                WHERE id=? AND stage='final' AND status='complete'""",
+                (task,),
+            )
+
     def finish(self, task, output=None, error=None):
         with self.connect(write=True) as db:
             status = "failed" if error else "complete" if task["stage"] == "final" else "review"
@@ -301,6 +321,9 @@ class Store:
                 """INSERT INTO bgm VALUES(?,?,?,?,?,?) ON CONFLICT(owner,hash) DO UPDATE SET
                 analysis=coalesce(excluded.analysis,bgm.analysis),
                 audio_document=coalesce(excluded.audio_document,bgm.audio_document),
-                analysis_document=coalesce(excluded.analysis_document,bgm.analysis_document)""",
+                analysis_document=CASE
+                    WHEN excluded.analysis_document IS NOT NULL THEN excluded.analysis_document
+                    WHEN excluded.audio_document IS NOT NULL AND excluded.audio_document IS NOT bgm.audio_document THEN NULL
+                    ELSE bgm.analysis_document END""",
                 (owner, key, name, data, audio, analysis),
             )

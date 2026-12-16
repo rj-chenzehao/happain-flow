@@ -399,6 +399,30 @@ html.dark .shiki span {
     @apply bg-background text-foreground;
   }
 
+  /* Resolve workspace text tokens above dialogs and menus mounted via portals. */
+  html:has([data-workspace-font-size="small"]) {
+    --workspace-text-scale: 0.875;
+  }
+
+  html:has([data-workspace-font-size="large"]) {
+    --workspace-text-scale: 1.125;
+  }
+
+  html:has([data-workspace-font-size]) {
+    --text-xs: calc(0.75rem * var(--workspace-text-scale, 1));
+    --text-sm: calc(0.875rem * var(--workspace-text-scale, 1));
+    --text-base: calc(1rem * var(--workspace-text-scale, 1));
+    --text-lg: calc(1.125rem * var(--workspace-text-scale, 1));
+    --text-xl: calc(1.25rem * var(--workspace-text-scale, 1));
+    --text-2xl: calc(1.5rem * var(--workspace-text-scale, 1));
+    --text-3xl: calc(1.875rem * var(--workspace-text-scale, 1));
+    --text-4xl: calc(2.25rem * var(--workspace-text-scale, 1));
+
+    body {
+      font-size: var(--text-base);
+    }
+  }
+
   .container-md {
     width: 100%;
     @media (width >= 40rem) {

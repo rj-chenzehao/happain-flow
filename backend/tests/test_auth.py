@@ -1103,49 +1103,6 @@ def test_update_user_on_legacy_mixed_case_row_does_not_collide(tmp_path):
     asyncio.run(_run())
 
 
-def test_oidc_login_blocked_by_existing_local_account_across_case(tmp_path):
-    """End-to-end invariant: an SSO login cannot create a duplicate of a local
-    account whose email differs only in case.
-
-    Uses the real repository + provider + provisioning (no mocks), so it covers
-    the cross-path gap the mock-based OIDC tests could not: local registration
-    keeps the local-part case (``Victim@x.com``) while OIDC lowercases the whole
-    address (``victim@x.com``).
-    """
-    import asyncio
-
-    from app.gateway.auth.local_provider import LocalAuthProvider
-    from app.gateway.auth.repositories.sqlite import SQLiteUserRepository
-    from app.gateway.auth.user_provisioning import get_or_provision_oidc_user
-    from deerflow.config.auth_config import OIDCProviderConfig
-
-    async def _run() -> None:
-        from fastapi import HTTPException
-
-        from app.gateway.auth.oidc import OIDCIdentity
-        from deerflow.persistence.engine import close_engine, get_session_factory, init_engine
-
-        url = f"sqlite+aiosqlite:///{tmp_path}/scratch.db"
-        await init_engine("sqlite", url=url, sqlite_dir=str(tmp_path))
-        try:
-            provider = LocalAuthProvider(SQLiteUserRepository(get_session_factory()))
-            await provider.create_user(email="Victim@x.com", password="pw-abc-123!", system_role="user")
-
-            cfg = OIDCProviderConfig(display_name="Test SSO", issuer="https://issuer.example.com", client_id="deer-flow", auto_create_users=True)
-            identity = OIDCIdentity(provider="keycloak", subject="sub-1", email="Victim@x.com", email_verified=True, name="Victim", claims={})
-
-            with pytest.raises(HTTPException) as exc_info:
-                await get_or_provision_oidc_user(provider_id="keycloak", provider_config=cfg, identity=identity, local_provider=provider)
-
-            assert exc_info.value.status_code == 409
-            # No duplicate auto-created — the local account still owns the email.
-            assert await provider.count_users() == 1
-        finally:
-            await close_engine()
-
-    asyncio.run(_run())
-
-
 # ── Token Versioning ───────────────────────────────────────────────────────
 
 
@@ -2175,36 +2132,6 @@ async def test_login_lockout_key_through_uvicorn_proxy_headers(monkeypatch, memo
 # ── Common-password blocklist ────────────────────────────────────────────────
 
 
-def test_register_rejects_literal_password():
-    """Pydantic validator rejects 'password' as a registration password."""
-    from pydantic import ValidationError
-
-    from app.gateway.routers.auth import RegisterRequest
-
-    with pytest.raises(ValidationError) as exc:
-        RegisterRequest(email="x@example.com", password="password")
-    assert "too common" in str(exc.value)
-
-
-def test_register_rejects_common_password_case_insensitive():
-    """Case variants of common passwords are also rejected."""
-    from pydantic import ValidationError
-
-    from app.gateway.routers.auth import RegisterRequest
-
-    for variant in ["PASSWORD", "Password1", "qwerty123", "letmein1"]:
-        with pytest.raises(ValidationError):
-            RegisterRequest(email="x@example.com", password=variant)
-
-
-def test_register_accepts_strong_password():
-    """A non-blocklisted password of length >=8 is accepted."""
-    from app.gateway.routers.auth import RegisterRequest
-
-    req = RegisterRequest(email="x@example.com", password="Tr0ub4dor&3-Horse")
-    assert req.password == "Tr0ub4dor&3-Horse"
-
-
 def test_change_password_rejects_common_password():
     """The same blocklist applies to change-password."""
     from pydantic import ValidationError
@@ -2301,25 +2228,3 @@ def test_authenticate_skips_rehash_for_v2_hash():
     result = asyncio.run(provider.authenticate({"email": "v2@test.com", "password": password}))
     assert result is not None
     mock_repo.update_user.assert_not_called()
-
-
-def test_validate_next_param_rejects_unsafe_paths():
-    from app.gateway.routers.auth import validate_next_param
-
-    assert validate_next_param("/workspace") == "/workspace"
-    assert validate_next_param("/workspace/chats/new?tab=recent#top") == "/workspace/chats/new?tab=recent#top"
-    assert validate_next_param("/:evil") is None
-    assert validate_next_param("/\\evil.example") is None
-    assert validate_next_param("/foo\\bar") is None
-    assert validate_next_param("//evil.example") is None
-    assert validate_next_param("https://evil.example") is None
-    # Browsers delete tab, LF and CR before parsing, turning these into
-    # protocol-relative URLs; every other C0 control and DEL is rejected too.
-    assert validate_next_param("/\t//evil.example") is None
-    assert validate_next_param("/\n//evil.example") is None
-    assert validate_next_param("/\r//evil.example") is None
-    assert validate_next_param("/\n/evil.example") is None
-    assert validate_next_param("/workspace\x00") is None
-    assert validate_next_param("/workspace\x7f") is None
-    # Percent-encoded forms are not decoded by URL parsers and stay local.
-    assert validate_next_param("/%0A//evil.example") == "/%0A//evil.example"

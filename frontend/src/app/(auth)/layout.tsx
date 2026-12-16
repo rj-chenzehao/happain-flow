@@ -65,7 +65,7 @@ export default async function AuthLayout({
         <GatewayOfflineFallback renderBanner>
           <div className="flex h-screen flex-col items-center justify-center gap-4">
             <p className="text-muted-foreground">
-              Service temporarily unavailable.
+              后端暂时无法连接。
             </p>
           </div>
         </GatewayOfflineFallback>

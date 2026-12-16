@@ -4,10 +4,8 @@
 `KnowledgeCapabilities`, and the search-only `RetrievalProvider` protocol.
 Search-only providers need no knowledge management service, resource store,
 catalog, or scope-filter implementation. Scope admission, the read-only catalog
-and selection UI consume the same operation-level capabilities. LightRAG still
-does not advertise dataset/document filters. The phase 3
-[WeKnora extension](https://github.com/deer-flow/deerflow-extension-weknora#readme) implements
-all six read-only operations against the v0.8.3 API.
+and selection UI consume the same operation-level capabilities. LightRAG provides
+retrieval without dataset or document filters.
 
 ## Provider registration and optional operations
 
@@ -38,11 +36,7 @@ provider identifiers, including non-UUID identifiers. Gateway validates this
 bounded public projection and never returns raw provider payloads.
 Dataset and document IDs are limited to **256 Unicode code points** throughout
 catalog output, URL parameters and scope snapshots. Overlong IDs are rejected,
-never truncated. The WeKnora extension maps endpoint/tenant/base tuples to stable
-`wk1_` SHA-256 IDs (68 ASCII characters), resolving them from the authorized
-catalog on each request without a mapping store. The earlier `ks1_` encoding
-allowing 512 characters is not the public contract. Reuse provider API/mapping logic without adding a second discovery
-protocol or a DeerFlow ACL store.
+never truncated. Reuse provider API and mapping logic for catalog discovery.
 
 `KnowledgeRequestContext` supplies the host user ID, Agent name and optional
 execution-only scope. A provider implementing `search_scoped` receives context
@@ -75,8 +69,6 @@ an email address. Binding a different representation denies shared access;
 providers must not normalize the two values independently to bypass the mismatch.
 Providers opting into shared access must require a nonempty exact match with
 `context.user_id` and still enforce their connection/resource/Agent policy.
-The WeKnora extension's explicit `access_mode: authenticated` uses this field
-for dynamic-user shared retrieval; its default exact-user mode is unchanged.
 `agent_name` identifies the current executor: the selected assistant name,
 defaulting to `lead_agent`, or the executing subagent's configured name from
 its server runtime `agent_id`. It does not identify the parent assistant.
@@ -317,32 +309,6 @@ Set `LIGHTRAG_API_KEY` in the environment if required. This test performs no
 upload or resource changes. It requires attributable hits and checks each
 citation against the real returned chunk evidence.
 
-## WeKnora read-only extension
-
-The independently packaged [WeKnora extension](https://github.com/deer-flow/deerflow-extension-weknora#readme) registers
-`weknora` through the existing registry. Its operator configuration binds exact
-host users (and optionally current executor names) to credential environment
-variables, endpoint, tenant and optional base allowlist. No automatic tenant
-inference, default user binding, resource ACL storage or new core API is added.
-All bound users share the configured credential's upstream visibility; the
-plugin does not impersonate a WeKnora human user.
-
-The adapter uses v0.8.3's KB-bound `hybrid-search` with `query_text` and optional
-`knowledge_ids`, disabling context enrichment. This supports KB-restricted
-read-only API keys; the global search endpoint rejects their document targets
-and unions base/document target lists. Raw recall needs no chat/rerank model.
-The adapter validates all selected resources, checks returned document
-membership/status, and fails the request on access errors without retrying an
-unrestricted search. A missing title remains unattributed; pages and URLs are
-omitted because the mapped response does not establish those locators.
-
-See the extension README for immutable API references, installation, limits and
-opt-in real-provider verification. Offline synthetic responses exercise the
-actual registry, Gateway catalog, ToolNode, shared evidence and replay path.
-Live validation needs an indexed instance and is not implied by offline passes.
-The extension's [validation record](https://github.com/deer-flow/deerflow-extension-weknora/blob/main/VALIDATION.md)
-documents the local v0.8.3 / Ollama bge-m3 run.
-
 ## New Phase 1: three independently configurable retrieval tools
 
 This is the follow-up plan in #6269 comments 6281785410 and 6282389387, distinct
@@ -372,12 +338,6 @@ runtime revalidation, resume and regeneration; it never drops filters or retries
 unrestricted. Single-operation deployments do not need document search enabled.
 The disabled-scope middleware hides and blocks all three tools.
 
-The WeKnora adapter advertises entries plus base filtering, using published Wiki
-pages on bases reporting `capabilities.wiki`. It rejects document filtering:
-its Wiki API cannot constrain a page to selected documents. It has no entity
-relation HTTP adapter; the pinned release's graph query is an internal Agent
-Tool and `/wiki/graph` is a page-link graph.
-
 The optional LightRAG plugin implements entity/relationship retrieval against
 `/query/data`, with explicit user/agent credential bindings. It maps returned
 one-edge paths and joins their `source_id` values to actual retrieved chunks.
@@ -395,10 +355,8 @@ not infer user authority from labels or treat synthetic tests as a live trace.
 Tests: `test_knowledge_retrieval_tools.py` covers all eight configurations,
 real ToolNode calls, shared sources, replay, delegation and budget pruning;
 provider tests exercise API-shaped synthetic responses, access denial,
-unsupported filters and evidence joins. The opt-in `test_knowledge_phase1_live.py` also passed against real OrbStack
-WeKnora/LightRAG services with bge-m3 and a GLM-5.3 three-tool agent loop.
-See the [live validation record](https://github.com/deer-flow/deerflow-extension-lightrag/blob/main/VALIDATION.md)
-for exact coverage, reproduction and limits; this is not browser-chat acceptance.
+unsupported filters and evidence joins. The opt-in `test_knowledge_phase1_live.py`
+checks retrieved relation evidence against an indexed LightRAG dataset.
 
 Configured generic retrieval tools must resolve to a registered provider advertising
 that tool's operation. Capability resolution rejects an invalid pair and logs the

@@ -4,27 +4,19 @@ import { MonitorSmartphoneIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useMemo, type ComponentType, type SVGProps } from "react";
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { enUS, isLocale, zhCN, type Locale } from "@/core/i18n";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/core/i18n/hooks";
+import { useLocalSettings } from "@/core/settings/hooks";
+import { FONT_SIZES, isFontSize } from "@/core/settings/local";
 import { cn } from "@/lib/utils";
 
 import { SettingsSection } from "./settings-section";
 
-const languageOptions: { value: Locale; label: string }[] = [
-  { value: "en-US", label: enUS.locale.localName },
-  { value: "zh-CN", label: zhCN.locale.localName },
-];
-
 export function AppearanceSettingsPage() {
-  const { t, locale, changeLocale } = useI18n();
+  const { t } = useI18n();
+  const [{ fontSize }, setSettings] = useLocalSettings();
+  const fontSizeLabel = t.settings.appearance.fontSize;
   const { theme, setTheme, systemTheme } = useTheme();
   const currentTheme = (theme ?? "system") as "system" | "light" | "dark";
 
@@ -61,6 +53,26 @@ export function AppearanceSettingsPage() {
 
   return (
     <div className="space-y-8">
+      <SettingsSection title={fontSizeLabel.title}>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          aria-label={fontSizeLabel.title}
+          value={fontSize}
+          onValueChange={(value) => {
+            if (isFontSize(value)) setSettings("fontSize", value);
+          }}
+        >
+          {FONT_SIZES.map((size) => (
+            <ToggleGroupItem key={size} value={size}>
+              {fontSizeLabel[size]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </SettingsSection>
+
+      <Separator />
+
       <SettingsSection
         title={t.settings.appearance.themeTitle}
         description={t.settings.appearance.themeDescription}
@@ -81,32 +93,6 @@ export function AppearanceSettingsPage() {
         </div>
       </SettingsSection>
 
-      <Separator />
-
-      <SettingsSection
-        title={t.settings.appearance.languageTitle}
-        description={t.settings.appearance.languageDescription}
-      >
-        <Select
-          value={locale}
-          onValueChange={(value) => {
-            if (isLocale(value)) {
-              changeLocale(value);
-            }
-          }}
-        >
-          <SelectTrigger className="w-[220px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {languageOptions.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </SettingsSection>
     </div>
   );
 }

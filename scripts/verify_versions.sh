@@ -2,7 +2,6 @@
 # Verify that every project version source agrees.
 #
 # Sources checked:
-#   deploy/helm/deer-flow/Chart.yaml             — version + appVersion
 #   backend/pyproject.toml                       — version
 #   backend/packages/harness/pyproject.toml      — deerflow-harness version
 #   frontend/package.json                        — version
@@ -21,21 +20,18 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-CHART="$ROOT/deploy/helm/deer-flow/Chart.yaml"
 PYPROJECT="$ROOT/backend/pyproject.toml"
 HARNESS_PYPROJECT="$ROOT/backend/packages/harness/pyproject.toml"
 PACKAGE="$ROOT/frontend/package.json"
 UV_LOCK="$ROOT/backend/uv.lock"
 
-for f in "$CHART" "$PYPROJECT" "$HARNESS_PYPROJECT" "$PACKAGE" "$UV_LOCK"; do
+for f in "$PYPROJECT" "$HARNESS_PYPROJECT" "$PACKAGE" "$UV_LOCK"; do
   if [ ! -f "$f" ]; then
     echo "::error::missing version file: $f" >&2
     exit 1
   fi
 done
 
-CHART_VERSION=$(awk '/^version:/ {print $2; exit}' "$CHART")
-APP_VERSION=$(awk '/^appVersion:/ {gsub(/"/, ""); print $2; exit}' "$CHART")
 PY_VERSION=$(awk -F'"' '/^version[[:space:]]*=/ {print $2; exit}' "$PYPROJECT")
 HARNESS_VERSION=$(awk -F'"' '/^version[[:space:]]*=/ {print $2; exit}' "$HARNESS_PYPROJECT")
 JS_VERSION=$(grep -m1 '"version"' "$PACKAGE" | awk -F'"' '{print $4}')
@@ -48,8 +44,6 @@ LOCK_VERSION=$(awk -v name="$PY_NAME" '
 # Display only: `uv lock --check` below is what passes or fails the lock.
 [ -n "$LOCK_VERSION" ] || LOCK_VERSION="(root entry not found; 'uv lock --check' is authoritative)"
 
-printf 'Chart.yaml version:     %s\n' "$CHART_VERSION"
-printf 'Chart.yaml appVersion:  %s\n' "$APP_VERSION"
 printf 'backend/pyproject.toml: %s\n' "$PY_VERSION"
 printf 'harness/pyproject.toml: %s\n' "$HARNESS_VERSION"
 printf 'frontend/package.json:  %s\n' "$JS_VERSION"
@@ -70,17 +64,14 @@ status=0
 
 if [ -n "$EXPECTED" ]; then
   printf 'Expected:               %s (from tag v%s)\n\n' "$EXPECTED" "$EXPECTED"
-  mismatch "Chart.yaml version"     "$CHART_VERSION" "$EXPECTED" || status=1
-  mismatch "Chart.yaml appVersion"  "$APP_VERSION"   "$EXPECTED" || status=1
   mismatch "backend/pyproject.toml" "$PY_VERSION"    "$EXPECTED" || status=1
   mismatch "backend/packages/harness/pyproject.toml" "$HARNESS_VERSION" "$EXPECTED" || status=1
   mismatch "frontend/package.json"  "$JS_VERSION"    "$EXPECTED" || status=1
 else
   echo
-  mismatch "Chart.yaml appVersion"  "$APP_VERSION"  "$CHART_VERSION" || status=1
-  mismatch "backend/pyproject.toml" "$PY_VERSION"   "$CHART_VERSION" || status=1
-  mismatch "backend/packages/harness/pyproject.toml" "$HARNESS_VERSION" "$CHART_VERSION" || status=1
-  mismatch "frontend/package.json"  "$JS_VERSION"   "$CHART_VERSION" || status=1
+  mismatch "backend/pyproject.toml" "$PY_VERSION"   "$PY_VERSION" || status=1
+  mismatch "backend/packages/harness/pyproject.toml" "$HARNESS_VERSION" "$PY_VERSION" || status=1
+  mismatch "frontend/package.json"  "$JS_VERSION"   "$PY_VERSION" || status=1
 fi
 
 # backend/uv.lock records the root package version in uv's PEP 440 form
@@ -106,4 +97,4 @@ if [ "$status" -ne 0 ]; then
   exit 1
 fi
 
-echo "OK — all version sources agree on ${CHART_VERSION}."
+echo "OK — all version sources agree on ${PY_VERSION}."

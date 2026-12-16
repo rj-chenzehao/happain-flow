@@ -27,7 +27,6 @@ from deerflow_extension_api.agent_runs import AgentRunError
 from fastapi import HTTPException
 from langgraph_sdk.errors import APIStatusError, ConflictError
 
-from app.channels import buzz_run_policy as _buzz_run_policy  # noqa: F401
 from app.channels import feishu_run_policy as _feishu_run_policy  # noqa: F401
 from app.channels.catalog import get_channel_definition
 from app.channels.commands import FEISHU_TASK_START_SUBCOMMAND, KNOWN_CHANNEL_COMMANDS, is_feishu_task_command
@@ -53,7 +52,6 @@ from app.gateway.csrf_middleware import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, gene
 
 # Import built-in channel run-policy registrars eagerly so direct
 # ChannelManager construction sees the same policy map as gateway bootstrap.
-from app.gateway.github import run_policy as _github_run_policy  # noqa: F401
 from app.gateway.internal_auth import create_internal_auth_headers
 from app.gateway.path_utils import resolve_outputs_confined_path
 from deerflow.agents.human_input import read_human_input_response
@@ -282,7 +280,7 @@ INBOUND_DEDUPE_METADATA_KEYS = ("event_id", "message_id", "msg_id")
 # wechat upsert_connection). Unbound inbound has no connection, so msg.workspace_id
 # is unset; chat_id is still the tenant scope and is safe for the dedupe key.
 # Slack is intentionally excluded: its channel ids are not globally unique.
-CHAT_SCOPED_WORKSPACE_CHANNELS = frozenset({"telegram", "feishu", "wechat"})
+CHAT_SCOPED_WORKSPACE_CHANNELS = frozenset({"feishu", "wechat"})
 
 
 InboundFileReader = Callable[[dict[str, Any], httpx.AsyncClient], Awaitable[bytes | None]]
@@ -1363,7 +1361,7 @@ def _run_origin(msg: InboundMessage) -> dict[str, str] | None:
     dropped rather than failing the message.
     """
     try:
-        return make_origin("github" if msg.channel_name == "github" else "im_channel", provider=msg.channel_name)
+        return make_origin("im_channel", provider=msg.channel_name)
     except ValueError:
         return None
 

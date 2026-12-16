@@ -138,7 +138,7 @@ class GraphState(TypedDict, total=False):
 
 
 class Service:
-    def __init__(self, root, *, model, motion, workspace, archive, download, authorize=None):
+    def __init__(self, root, *, model, motion, workspace, archive, download, authorize=None, archive_is_current=bool):
         self.store = Store(root)
         self.root = root
         self.model = model
@@ -146,6 +146,7 @@ class Service:
         self.workspace = workspace
         self.archive = archive
         self.download = download
+        self.archive_is_current = archive_is_current
         self.authorize = authorize
         self.wake = asyncio.Event()
         self.render_wake = asyncio.Event()
@@ -211,10 +212,10 @@ class Service:
                     exc_info=True,
                 )
                 detail = getattr(exc, "detail", "")
-                error = detail if isinstance(detail, str) and re.fullmatch(r"(?:openmotion|video|weknora)_[a-z_]+", detail) else f"video_{task['stage']}_failed"
+                error = detail if isinstance(detail, str) and re.fullmatch(r"(?:openmotion|video)_[a-z_]+", detail) else f"video_{task['stage']}_failed"
                 await asyncio.to_thread(self.store.finish, task, error=error)
 
-    async def upload(self, owner, name, data):
+    async def upload(self, owner, name, data, *, publish=True):
         key = digest(data)
         lock, count = self.audio_locks.get(key, (asyncio.Lock(), 0))
         self.audio_locks[key] = lock, count + 1
@@ -231,11 +232,12 @@ class Service:
                     finally:
                         await asyncio.to_thread(path.unlink, missing_ok=True)
                     record = await asyncio.to_thread(self.store.audio, owner, key)
-                if not record["audio_document"]:
-                    audio_id = await self.archive(owner, name, data, {"sha256": key, "asset_kind": "video_bgm"})
+                audio_updated = not self.archive_is_current(record["audio_document"])
+                if audio_updated:
+                    audio_id = await self.archive(owner, name, data, {"sha256": key, "asset_kind": "video_bgm", "publish": publish})
                     await asyncio.to_thread(self.store.save_audio, owner, key, name, audio_document=audio_id)
                     record["audio_document"] = audio_id
-                if not record["analysis_document"]:
+                if audio_updated or not self.archive_is_current(record["analysis_document"]):
                     payload = json.dumps(
                         {
                             "audio_document": record["audio_document"],
@@ -436,80 +438,24 @@ class Service:
             }
         }
 
-    async def container(
-        self,
-        mode: Literal["interactive", "preview", "final"],
-        source,
-        output,
-        task_id,
-        image,
-    ):
+    async def render(self, mode: Literal["interactive", "preview", "final"], source, output):
         await asyncio.to_thread(output.mkdir, parents=True, exist_ok=True)
-        name = f"happain-video-{task_id}"
-        docker = binary("docker")
-        args = []
-        if hasattr(os, "getuid") and os.getuid() != 0:
-            args = ["--user", f"{os.getuid()}:{os.getgid()}", "--env", "HOME=/tmp"]
+        runner = Path(__file__).with_name("render") / "render.mjs"
         try:
-            await command(docker, "container", "inspect", name, timeout=20)
-        except RuntimeError as exc:
-            if "No such" not in str(exc):
-                raise
             await command(
-                docker,
-                "create",
-                "--pull=never",
-                "--name",
-                name,
-                "--network=none",
-                "--read-only",
-                "--cap-drop=ALL",
-                "--security-opt=no-new-privileges",
-                "--memory=5g",
-                "--pids-limit=512",
-                "--cpus=3",
-                "--tmpfs",
-                "/tmp:rw,exec,nosuid,size=2048m",
-                "--shm-size=512m",
-                "--mount",
-                f"type=bind,src={source},dst=/input,readonly",
-                "--mount",
-                f"type=bind,src={output},dst=/output",
-                *args,
-                image,
+                binary("node"),
+                str(runner),
                 mode,
-                timeout=30,
+                str(source),
+                str(output),
+                binary("ffmpeg"),
+                timeout=600 if mode == "interactive" else 5400,
+                merge_stderr=True,
             )
-        status = (await command(docker, "inspect", "-f", "{{.State.Status}}", name)).decode().strip()
-        try:
-            if status == "created":
-                await command(docker, "start", name, timeout=45)
-            deadline = 600 if mode == "interactive" else 5400
-            code = (await command(docker, "wait", name, timeout=deadline)).decode().strip()
-        except TimeoutError:
-            await command(docker, "rm", "-f", name, timeout=30)
+        except RuntimeError as exc:
+            if mode == "interactive" and any(marker in str(exc) for marker in ("Module build failed", "Module not found", "Transform failed")):
+                raise RemotionBuildError(str(exc)) from exc
             raise
-        # Cancellation leaves the running container available to the next Gateway.
-        try:
-            if code != "0":
-                try:
-                    logs = await command(docker, "logs", "--tail=40", name, timeout=20, merge_stderr=True)
-                except RuntimeError as exc:
-                    logs = str(exc).encode()
-                diagnostics = logs.decode(errors="replace")[-3000:]
-                error = f"Video renderer exited with {code}: {diagnostics}"
-                if mode == "interactive" and any(
-                    marker in diagnostics
-                    for marker in (
-                        "Module build failed",
-                        "Module not found",
-                        "Transform failed",
-                    )
-                ):
-                    raise RemotionBuildError(error)
-                raise RuntimeError(error)
-        finally:
-            await command(docker, "rm", name, timeout=20)
 
     async def remotion(self, state):
         task = state["task"]
@@ -544,20 +490,6 @@ class Service:
                 output["components"] = self.layout_component(entry, output["summary"])
             await self.interactive(task, project, output)
             return {"output": output}
-        renderer = (
-            (
-                await command(
-                    binary("docker"),
-                    "image",
-                    "inspect",
-                    "-f",
-                    "{{.Id}}",
-                    os.getenv("HAPPAIN_VIDEO_RENDER_IMAGE", "happain-video-renderer:0.1"),
-                )
-            )
-            .decode()
-            .strip()
-        )
         board = await self.previous(task, "storyboard")
         storyboard = await asyncio.to_thread(self.store.get_task, task["inputs"]["storyboard"])
         cached = await asyncio.to_thread(self.store.components, task["owner"], task["ratio"])
@@ -669,7 +601,6 @@ class Service:
             "reuse": [{"id": item["id"], "name": item["name"]} for item in reused],
             "dependencies": DEPENDENCIES,
             "files": hashes,
-            "renderer": renderer,
         }
         await asyncio.to_thread(write_atomically, manifest, json.dumps(output, ensure_ascii=False))
         await self.interactive(task, project, output)
@@ -692,7 +623,7 @@ class Service:
 
     async def interactive(self, task, project, output):
         directory = self.directory(task)
-        await self.container("interactive", project, directory / "output", task["id"], output["renderer"])
+        await self.render("interactive", project, directory / "output")
         if not await asyncio.to_thread(lambda: all((directory / output[key]).is_file() for key in ("player", "poster"))):
             raise RuntimeError("Incomplete Remotion interactive preview")
 
@@ -715,7 +646,7 @@ class Service:
         output = self.directory(task) / "output"
         movie = output / "video.mp4"
         if not await asyncio.to_thread(movie.is_file) or not await self.valid_movie(task, movie):
-            await self.container(task["stage"], source, output, task["id"], version["output"]["renderer"])
+            await self.render(task["stage"], source, output)
         if not await self.valid_movie(task, movie):
             raise RuntimeError("Rendered video failed validation")
         return {

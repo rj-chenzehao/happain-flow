@@ -273,6 +273,8 @@ services:
     env_file:
       - path: ../.env
         required: false
+      - path: ../.env.r2
+        required: false
     extra_hosts:
       # For Linux: map host.docker.internal to host gateway
       - "host.docker.internal:host-gateway"

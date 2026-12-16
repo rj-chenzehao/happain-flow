@@ -5,7 +5,7 @@ description = "Optional provider-owned knowledge ingestion and processing for De
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = ["deerflow-extension-api>=0.2.7,<0.3", "fastapi>=0.115,<1", "httpx>=0.27,<1", "pydantic>=2,<3"]
+dependencies = ["deerflow-extension-api>=0.2.7,<0.3", "fastapi>=0.115,<1", "pydantic>=2,<3"]
 
 [project.entry-points."deerflow.extensions"]
 knowledge-management = "deerflow_extension_knowledge_management:install"

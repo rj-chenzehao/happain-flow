@@ -4,11 +4,8 @@ import {
   BotIcon,
   BellIcon,
   CableIcon,
-  DatabaseIcon,
-  InfoIcon,
   BrainIcon,
   PaletteIcon,
-  UserCogIcon,
   UsersRoundIcon,
   UserIcon,
 } from "lucide-react";
@@ -22,7 +19,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useAuth } from "@/core/auth/AuthProvider";
 import { useI18n } from "@/core/i18n/hooks";
 import { cn } from "@/lib/utils";
 
@@ -81,35 +77,15 @@ const ModelSettingsPage = dynamic(
     import("./model-settings-page").then((module) => module.ModelSettingsPage),
   { loading: SettingsPageLoading },
 );
-const WeKnoraSettingsPage = dynamic(
-  () =>
-    import("./weknora-settings-page").then(
-      (module) => module.WeKnoraSettingsPage,
-    ),
-  { loading: SettingsPageLoading },
-);
-const UserSettingsPage = dynamic(
-  () =>
-    import("./user-settings-page").then((module) => module.UserSettingsPage),
-  { loading: SettingsPageLoading },
-);
-const AboutSettingsPage = dynamic(
-  () =>
-    import("./about-settings-page").then((module) => module.AboutSettingsPage),
-  { loading: SettingsPageLoading },
-);
 
 export type SettingsSection =
   | "models"
-  | "knowledge"
-  | "users"
   | "account"
   | "appearance"
   | "channels"
   | "memory"
   | "subagents"
-  | "notification"
-  | "about";
+  | "notification";
 
 type SettingsDialogProps = React.ComponentProps<typeof Dialog> & {
   defaultSection?: SettingsSection;
@@ -117,15 +93,12 @@ type SettingsDialogProps = React.ComponentProps<typeof Dialog> & {
 
 export function SettingsDialog(props: SettingsDialogProps) {
   const { defaultSection = "appearance", ...dialogProps } = props;
-  const { t, locale } = useI18n();
-  const { user } = useAuth();
-  const isAdmin = user?.system_role === "admin";
+  const { t } = useI18n();
   const [activeSection, setActiveSection] =
     useState<SettingsSection>(defaultSection);
 
   useEffect(() => {
     // When opening the dialog, ensure the active section follows the caller's intent.
-    // This allows triggers like "About" to open the dialog directly on that page.
     if (dialogProps.open) {
       setActiveSection(defaultSection);
     }
@@ -168,40 +141,16 @@ export function SettingsDialog(props: SettingsDialogProps) {
         label: t.settings.sections.subagents,
         icon: UsersRoundIcon,
       },
-      { id: "about", label: t.settings.sections.about, icon: InfoIcon },
     ];
-    // User management is meaningless (and confusing) for non-admins, so the
-    // entry point itself is hidden; the page still guards independently in
-    // case a stale dialog store ever activates the section.
-    if (isAdmin) {
-      items.splice(
-        1,
-        0,
-        {
-          id: "knowledge",
-          label: locale === "zh-CN" ? "知识库" : "Knowledge",
-          icon: DatabaseIcon,
-        },
-        {
-          id: "users",
-          label: t.settings.sections.users,
-          icon: UserCogIcon,
-        },
-      );
-    }
     return items;
   }, [
-    isAdmin,
-    locale,
     t.settings.sections.models,
-    t.settings.sections.users,
     t.settings.sections.account,
     t.settings.sections.appearance,
     t.settings.sections.channels,
     t.settings.sections.memory,
     t.settings.sections.subagents,
     t.settings.sections.notification,
-    t.settings.sections.about,
   ]);
   // A `?settings=<section>` deep link (or a stale dialog store) can activate
   // a section this user's nav does not offer — e.g. user management for a
@@ -254,15 +203,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
           <ScrollArea className="h-full min-h-0 rounded-lg border">
             <div className="space-y-8 p-6">
               {activeId === "models" && <ModelSettingsPage />}
-              {activeId === "knowledge" && <WeKnoraSettingsPage />}
-              {activeId === "users" && <UserSettingsPage />}
               {activeId === "account" && <AccountSettingsPage />}
               {activeId === "appearance" && <AppearanceSettingsPage />}
               {activeId === "memory" && <MemorySettingsPage />}
               {activeId === "subagents" && <SubagentSettingsPage />}
               {activeId === "notification" && <NotificationSettingsPage />}
               {activeId === "channels" && <ChannelsSettingsPage />}
-              {activeId === "about" && <AboutSettingsPage />}
             </div>
           </ScrollArea>
         </div>

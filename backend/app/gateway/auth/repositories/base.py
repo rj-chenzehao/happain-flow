@@ -75,6 +75,10 @@ class UserRepository(ABC):
         """
         raise NotImplementedError
 
+    async def get_primary_admin_id(self) -> str | None:
+        """Return the oldest administrator with a local password."""
+        return next((str(user.id) for user in await self.list_users() if user.system_role == "admin" and user.password_hash), None)
+
     @abstractmethod
     async def get_user_by_id(self, user_id: str) -> User | None:
         """Get user by ID.

@@ -25,24 +25,14 @@ plugins:
       storage_path: /absolute/private/path/knowledge-platform.db
       connections:
         - id: reference
-          provider: weknora
-          # Another trusted module:factory can implement ManagementProvider.
-          provider_factory: deerflow_extension_knowledge_management.weknora:WeKnoraManagement
-          provider_config:
-            connections:
-              - id: reference
-                base_url: https://weknora.example
-                tenant_id: "1"
-                api_key_env: WEKNORA_MANAGEMENT_KEY
-                grants:
-                  - user_id: exact-deerflow-admin-user-id
-                    knowledge_base_ids: [native-base-id]
-                    operations: [capabilities, status, manual, url, upload, reprocess, cancel]
+          provider: reference
+          provider_factory: trusted_knowledge_provider:production_factory
+          provider_config: {}  # Use the configuration expected by the installed provider.
           resources:
             - base_id: native-base-id
               # Obtain the exact ID from the existing retrieval catalog or a
               # management snapshot for this endpoint/tenant/native base.
-              dataset_id: wk1_replace_with_the_existing_dataset_id
+              dataset_id: replace_with_the_existing_dataset_id
               operations: [capabilities, status, manual, url, upload, reprocess, cancel]
               tools: [knowledge_search, knowledge_entries_search]
 ```
@@ -124,4 +114,4 @@ uv run --no-sync --project backend pytest backend/tests/test_knowledge_platform_
 uv run --no-sync --project backend pytest backend/tests/blocking_io/test_knowledge_platform_extension.py -q
 ```
 
-The offline tests use real SQLite, FastAPI routing and the existing WeKnora management adapter with synthetic HTTP responses. They establish policy enforcement and contract composition, not real ingestion/extraction quality or production identity integration. [VALIDATION.md](VALIDATION.md) records the checks and current acceptance boundary. The earlier `superbuzzy/deer-flow` branch informed the space/resource separation; its core persistence, old Provider loader and 512-character scope IDs are not transplanted into main.
+The offline tests use real SQLite, FastAPI routing and a test provider implementing the management contract. They establish policy enforcement and contract composition, not real ingestion/extraction quality or production identity integration. [VALIDATION.md](VALIDATION.md) records the checks and current acceptance boundary. The earlier `superbuzzy/deer-flow` branch informed the space/resource separation; its core persistence, old Provider loader and 512-character scope IDs are not transplanted into main.

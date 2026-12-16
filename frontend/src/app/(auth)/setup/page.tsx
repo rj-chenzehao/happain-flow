@@ -9,12 +9,12 @@ import { FlickeringGrid } from "@/components/ui/flickering-grid";
 import { Input } from "@/components/ui/input";
 import { getCsrfHeaders } from "@/core/api/fetcher";
 import { useAuth } from "@/core/auth/AuthProvider";
-import { isValidEmail } from "@/core/auth/email";
 import {
   fetchSetupStatus,
   isSystemAlreadyInitializedError,
 } from "@/core/auth/setup";
 import { parseAuthError } from "@/core/auth/types";
+import { getBackendBaseURL } from "@/core/config";
 import { useI18n } from "@/core/i18n/hooks";
 
 type SetupMode = "loading" | "init_admin" | "change_password" | "unavailable";
@@ -74,26 +74,26 @@ export default function SetupPage() {
     e.preventDefault();
     setError("");
 
-    // `noValidate` + JS check: the browser's `type="email"` rule would reject
+    // `noValidate` + JS check: the browser's `type="text"` rule would reject
     // addresses the backend accepts, e.g. a non-ASCII local part (#7488).
     const address = email.trim();
-    if (!isValidEmail(address)) {
-      setError("Please enter a valid email address");
+    if (!address || /\s/.test(address)) {
+      setError("请输入不含空格的管理员账号。");
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError("Passwords do not match");
+      setError("两次输入的密码不一致。");
       return;
     }
     if (newPassword.length < 8) {
-      setError("Password must be at least 8 characters");
+      setError("密码至少需要 8 个字符。");
       return;
     }
 
     setLoading(true);
     try {
-      const res = await fetch("/api/v1/auth/initialize", {
+      const res = await fetch(`${getBackendBaseURL()}/api/v1/auth/initialize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -117,7 +117,7 @@ export default function SetupPage() {
 
       router.push("/workspace");
     } catch {
-      setError("Network error. Please try again.");
+      setError("无法连接后端，请重试。");
     } finally {
       setLoading(false);
     }
@@ -131,27 +131,27 @@ export default function SetupPage() {
     // The address field also carries the account's existing email here, so
     // the same permissive check applies (#7488).
     const address = email.trim();
-    if (!isValidEmail(address)) {
-      setError("Please enter a valid email address");
+    if (!address || /\s/.test(address)) {
+      setError("请输入不含空格的管理员账号。");
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError("Passwords do not match");
+      setError("两次输入的密码不一致。");
       return;
     }
     if (newPassword.length < 8) {
-      setError("Password must be at least 8 characters");
+      setError("密码至少需要 8 个字符。");
       return;
     }
 
     if (!currentPassword) {
-      setError("Please enter your current password");
+      setError("请输入当前密码。");
       return;
     }
 
     setLoading(true);
     try {
-      const res = await fetch("/api/v1/auth/change-password", {
+      const res = await fetch(`${getBackendBaseURL()}/api/v1/auth/change-password`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -175,7 +175,7 @@ export default function SetupPage() {
 
       router.push("/workspace");
     } catch {
-      setError("Network error. Please try again.");
+      setError("无法连接后端，请重试。");
     } finally {
       setLoading(false);
     }
@@ -253,7 +253,7 @@ export default function SetupPage() {
               </label>
               <Input
                 id="email"
-                type="email"
+                type="text"
                 placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -321,7 +321,7 @@ export default function SetupPage() {
         </div>
         <form onSubmit={handleChangePassword} noValidate className="space-y-4">
           <Input
-            type="email"
+            type="text"
             placeholder="Your email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}

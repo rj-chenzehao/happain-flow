@@ -43,7 +43,6 @@ rs.mock("@/components/workspace/nav-gate", () => ({
     user: mocks.user.value,
     staticMode: false,
     agentsEnabled: mocks.agentsEnabled.value,
-    assetsEnabled: false,
   }),
 }));
 rs.mock("@/core/settings/hooks", () => ({
@@ -133,7 +132,14 @@ test("moves an entry into More and persists the layout", () => {
 
   expect(mocks.setSettings).toHaveBeenCalledWith("navLayout", {
     version: 1,
-    primary: ["search", "chats", "agents", "scheduled-tasks", "capabilities"],
+    primary: [
+      "search",
+      "chats",
+      "agents",
+      "scheduled-tasks",
+      "capabilities",
+      "assets",
+    ],
     more: ["usage"],
   });
   expect(within(group("more")).getByText(enUS.usage.title)).toBeTruthy();
@@ -165,6 +171,7 @@ test("moves an entry back to the menu at the end and persists", () => {
       "agents",
       "scheduled-tasks",
       "capabilities",
+      "assets",
       "usage",
     ],
     more: [],

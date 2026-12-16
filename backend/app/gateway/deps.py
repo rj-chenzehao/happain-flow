@@ -1596,7 +1596,7 @@ def validate_resolved_session_user(user, payload) -> AuthErrorCode | None:
     """
     if user.token_version != payload.ver:
         return AuthErrorCode.TOKEN_INVALID
-    if getattr(user, "disabled", False):
+    if getattr(user, "disabled", False) or user.system_role != "admin" or not user.password_hash:
         return AuthErrorCode.ACCOUNT_DISABLED
     return None
 

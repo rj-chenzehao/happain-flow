@@ -18,7 +18,7 @@
         }
       ],
       "requirements": [
-        "管理员已配置 WeKnora 管理连接及明确的用户、知识库和操作授权。"
+        "管理员已配置可信管理提供方，并明确授权相应的用户、知识库和操作。"
       ]
     },
     "en-US": {
@@ -35,7 +35,7 @@
         }
       ],
       "requirements": [
-        "The administrator must configure a WeKnora management connection and explicit user, knowledge-base and operation grants."
+        "The administrator must configure a trusted management provider and explicit user, knowledge-base and operation grants."
       ]
     }
   },

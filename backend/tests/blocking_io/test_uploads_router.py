@@ -14,6 +14,7 @@ import pytest
 from _router_auth_helpers import call_unwrapped
 from fastapi import HTTPException, UploadFile
 
+from app.gateway.app import _run_startup_queued_upload_sweep
 from app.gateway.routers import uploads
 from deerflow.runtime.user_context import get_effective_user_id
 from deerflow.uploads.manager import ensure_uploads_dir, get_uploads_dir
@@ -119,7 +120,6 @@ async def test_queued_upload_storage_does_not_block_event_loop(tmp_path: Path, m
 
 async def test_startup_queued_upload_sweep_does_not_block_event_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from app.gateway import run_input_cleanup
-    from app.gateway.app import _run_startup_queued_upload_sweep
     from app.gateway.run_input_files import QUEUED_UPLOADS_DIR, stage_input_files
     from deerflow.config.paths import get_paths
     from deerflow.runtime.runs.store.memory import MemoryRunStore

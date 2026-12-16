@@ -21,7 +21,9 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from app.gateway.asset_library import require_asset_library
 from app.gateway.authz import require_permission
+from app.gateway.creator_access import AssetOwner
 from app.gateway.deps import get_config, get_project_document_repo, get_project_repo, get_thread_store
 from app.gateway.routers.uploads import DEFAULT_MAX_FILE_SIZE, UPLOAD_CHUNK_SIZE, _get_upload_limit
 from app.gateway.upload_ingestion import ThreadUploadIngestionService, UnsafeFilenameError, UnsafeUploadDestinationError
@@ -536,3 +538,23 @@ async def delete_project_document(project_id: str, document_id: str, request: Re
     await _require_project(request, project_id)
     if not await get_project_document_repo(request).trash(document_id, project_id=project_id):
         raise _not_found()
+
+
+@router.post("/{document_id}/save-to-assets", status_code=201)
+@require_permission("projects", "read")
+async def save_project_document_to_assets(project_id: str, document_id: str, request: Request, user_id: AssetOwner):
+    await _require_project(request, project_id)
+    library = await require_asset_library(request)
+    try:
+        staged = await stage_document_copy_for_attach(get_project_document_repo(request), get_paths(), user_id=user_id, project_id=project_id, document_id=document_id)
+    except ShelfContentMissingError:
+        raise HTTPException(409, "content_missing") from None
+    except ValueError:
+        raise _not_found() from None
+    if staged is None:
+        raise _not_found()
+    row, path = staged
+    try:
+        return await library.import_file(user_id, row["name"], read_file_chunks(path), source="project", source_ref=f"{project_id}:{document_id}")
+    finally:
+        await _discard_staged_copy(path)

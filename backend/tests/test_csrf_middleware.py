@@ -14,8 +14,8 @@ def _make_app() -> FastAPI:
     async def login_local():
         return {"ok": True}
 
-    @app.post("/api/v1/auth/register")
-    async def register():
+    @app.post("/api/v1/auth/initialize")
+    async def initialize():
         return {"ok": True}
 
     @app.post("/api/threads/abc/runs/stream")
@@ -188,7 +188,7 @@ def test_auth_post_allows_explicit_configured_origin(monkeypatch):
     client = TestClient(_make_app(), base_url="https://api.example")
 
     response = client.post(
-        "/api/v1/auth/register",
+        "/api/v1/auth/initialize",
         headers={"Origin": "https://app.example"},
     )
 

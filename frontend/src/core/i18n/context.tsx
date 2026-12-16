@@ -1,63 +1,30 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, type ReactNode } from "react";
 
-import type { Locale } from "@/core/i18n";
-import type { Translations } from "@/core/i18n/locales";
-import { useSyncLocalePreference } from "@/core/settings/user-preferences";
+import { DEFAULT_LOCALE, type Locale } from "./locale";
+import type { Translations } from "./locales/types";
+import { zhCN } from "./locales/zh-CN";
 
-import { clientTranslations } from "./client-translations";
+const chinese = { locale: DEFAULT_LOCALE, t: zhCN, setLocale: () => {} };
 
-export interface I18nContextType {
+export const I18nContext = createContext<{
   locale: Locale;
-  setLocale: (locale: Locale) => void;
   t: Translations;
-}
-
-export const I18nContext = createContext<I18nContextType | null>(null);
+  setLocale: (locale: Locale) => void;
+}>(chinese);
 
 export function I18nProvider({
   children,
-  initialLocale,
 }: {
   children: ReactNode;
-  initialLocale: Locale;
+  initialLocale?: Locale;
 }) {
-  const [locale, setLocale] = useState<Locale>(initialLocale);
-  const [t, setTranslations] = useState<Translations>(
-    clientTranslations[initialLocale],
-  );
-
-  const handleSetLocale = useCallback((newLocale: Locale) => {
-    setLocale(newLocale);
-    setTranslations(clientTranslations[newLocale]);
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.lang = locale;
-  }, [locale]);
-
-  // The account's notification language follows the UI language.
-  useSyncLocalePreference(locale);
-
   return (
-    <I18nContext.Provider value={{ locale, setLocale: handleSetLocale, t }}>
-      {children}
-    </I18nContext.Provider>
+    <I18nContext.Provider value={chinese}>{children}</I18nContext.Provider>
   );
 }
 
 export function useI18nContext() {
-  const context = useContext(I18nContext);
-  if (!context) {
-    throw new Error("useI18n must be used within I18nProvider");
-  }
-  return context;
+  return useContext(I18nContext);
 }

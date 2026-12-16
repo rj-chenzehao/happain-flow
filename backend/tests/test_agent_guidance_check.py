@@ -66,7 +66,6 @@ EXPECTED_GUIDANCE_PATHS = {
     "scripts/AGENTS.md",
     "examples/deerflow-extension-agent-teams/AGENTS.md",
     "examples/deerflow-extension-workflows/AGENTS.md",
-    "examples/deerflow-extension-weknora/AGENTS.md",
     "examples/deerflow-extension-knowledge-management/AGENTS.md",
     "examples/deerflow-extension-knowledge-platform/AGENTS.md",
     "examples/deerflow-extension-knowledge-center/AGENTS.md",
@@ -195,7 +194,7 @@ def test_discovery_uses_exact_agents_basename() -> None:
 
 
 def test_repository_has_the_approved_scoped_guidance_shape() -> None:
-    actual = {path.as_posix() for path in checker.guidance_paths(checker._worktree_paths(REPO_ROOT))}
+    actual = {path.as_posix() for path in checker.guidance_paths(checker._load_worktree_agents(REPO_ROOT))}
 
     assert actual == EXPECTED_GUIDANCE_PATHS
 

@@ -5,8 +5,6 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本规范](https://semver.org/lang/zh-CN/)。
 
-[English](./CHANGELOG.md) | 中文
-
 ## [未发布]
 
 本节累积面向 **2.3.0** 里程碑（[2.3.0](https://github.com/bytedance/deer-flow/milestone/4)）的工作。

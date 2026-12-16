@@ -7,6 +7,7 @@ import { useParams } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { SaveToAssetsButton } from "@/components/workspace/assets/save-button";
 import { useI18n } from "@/core/i18n/hooks";
 import {
   videoError,
@@ -111,6 +112,19 @@ export default function VideoProjectPage() {
             </p>
           )}
           <Deliverable task={current} base={base} zh={zh} />
+          {current.stage === "final" &&
+            current.status === "complete" &&
+            current.output.video && (
+              <SaveToAssetsButton
+                path={
+                  "/api/video-creator" +
+                  base +
+                  "/versions/" +
+                  encodeURIComponent(current.id) +
+                  "/archive"
+                }
+              />
+            )}
           <Review
             key={current.id}
             current={current}

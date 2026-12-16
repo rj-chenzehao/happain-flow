@@ -8,6 +8,9 @@ import {
   setupStatusFetchInit,
 } from "@/core/auth/setup";
 
+const { env } = rs.hoisted(() => ({ env: { NEXT_PUBLIC_BACKEND_BASE_URL: "" } }));
+rs.mock("@/env", () => ({ env }));
+
 function pendingUntilAborted(signal: AbortSignal): Promise<Response> {
   return new Promise((_resolve, reject) => {
     signal.addEventListener(
@@ -33,8 +36,21 @@ function requestSignal(init?: RequestInit): AbortSignal {
 
 describe("auth setup helpers", () => {
   afterEach(() => {
+    env.NEXT_PUBLIC_BACKEND_BASE_URL = "";
     rs.useRealTimers();
     rs.unstubAllGlobals();
+  });
+
+  test("setup status goes directly to the configured Gateway", async () => {
+    env.NEXT_PUBLIC_BACKEND_BASE_URL = "http://127.0.0.1:8001";
+    const fetchMock = rs.fn(async () => Response.json({ needs_setup: false }));
+    rs.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchSetupStatus()).resolves.toEqual({ needs_setup: false });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8001/api/v1/auth/setup-status",
+      expect.objectContaining(setupStatusFetchInit),
+    );
   });
 
   test("setup-status requests bypass browser caches", () => {
